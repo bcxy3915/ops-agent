@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户管理 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page-id="users">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>用户管理 <span class="page-sub">邮箱登录 · 部门归属 · 多角色</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <button class="btn btn-primary btn-sm" onclick="openModal('userModal')">＋ 新增用户</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="alert alert-info" style="margin-bottom:16px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>登录标识统一为<b>企业邮箱</b>；一个用户可绑定多个角色，权限取并集。后续微信 / OIDC 登录只增加绑定方式，不影响角色模型。</span>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">用户列表</div>
+            <div style="display:flex;gap:8px">
+              <select class="select" style="width:140px"><option>全部部门</option><option>运维一部</option><option>运维二部</option></select>
+              <input class="input" placeholder="搜索邮箱 / 姓名" style="width:200px">
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table">
+              <thead>
+                <tr><th>用户</th><th>邮箱</th><th>部门</th><th>角色</th><th>状态</th><th>最近登录</th><th style="text-align:right">操作</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>张伟</b></td>
+                  <td class="mono" style="font-size:12.5px">zhangwei@xinghai.com</td>
+                  <td>运维一部</td>
+                  <td><span class="tag tag-primary">部门管理员</span></td>
+                  <td><span class="tag tag-success">启用</span></td>
+                  <td class="muted">2026-10-24 09:12</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span><span class="btn-text">重置密码</span></td>
+                </tr>
+                <tr>
+                  <td><b>李娜</b></td>
+                  <td class="mono" style="font-size:12.5px">lina@xinghai.com</td>
+                  <td>运维一部 · 应用运维组</td>
+                  <td><span class="tag tag-teal">运维工程师</span><span class="tag tag-info">只读成员</span></td>
+                  <td><span class="tag tag-success">启用</span></td>
+                  <td class="muted">2026-10-24 08:47</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span><span class="btn-text">禁用</span></td>
+                </tr>
+                <tr>
+                  <td><b>王强</b></td>
+                  <td class="mono" style="font-size:12.5px">wangqiang@xinghai.com</td>
+                  <td>运维一部 · 基础架构组</td>
+                  <td><span class="tag tag-teal">运维工程师</span></td>
+                  <td><span class="tag tag-success">启用</span></td>
+                  <td class="muted">2026-10-23 22:05</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span><span class="btn-text">禁用</span></td>
+                </tr>
+                <tr>
+                  <td><b>赵敏</b></td>
+                  <td class="mono" style="font-size:12.5px">zhaomin@xinghai.com</td>
+                  <td>运维二部</td>
+                  <td><span class="tag tag-primary">企业管理员</span></td>
+                  <td><span class="tag tag-success">启用</span></td>
+                  <td class="muted">2026-10-24 10:02</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span><span class="btn-text">禁用</span></td>
+                </tr>
+                <tr>
+                  <td><b>孙浩</b></td>
+                  <td class="mono" style="font-size:12.5px">sunhao@xinghai.com</td>
+                  <td>安全合规部</td>
+                  <td><span class="tag tag-info">只读成员</span></td>
+                  <td><span class="tag tag-warning">待激活</span></td>
+                  <td class="muted">—</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span><span class="btn-text">重发邀请</span></td>
+                </tr>
+                <tr>
+                  <td><b>平台运维</b></td>
+                  <td class="mono" style="font-size:12.5px">ops@platform.com</td>
+                  <td>平台控制台</td>
+                  <td><span class="tag tag-danger">平台管理员</span></td>
+                  <td><span class="tag tag-success">启用</span></td>
+                  <td class="muted">2026-10-24 09:30</td>
+                  <td style="text-align:right"><span class="btn-text">编辑</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+
+<div class="modal-mask" id="userModalMask" onclick="closeModal('userModal')"></div>
+<div class="modal" id="userModal">
+  <div class="modal-hd"><h3>新增用户</h3><button class="btn btn-sm" data-close="userModal">关闭</button></div>
+  <div class="modal-bd">
+    <div class="form-row"><label>企业邮箱</label><input class="input" placeholder="name@company.com"></div>
+    <div class="form-row"><label>姓名</label><input class="input" placeholder="显示名称"></div>
+    <div class="form-row"><label>所属部门</label>
+      <select class="select"><option>运维一部</option><option>运维一部 / 基础架构组</option><option>运维二部</option><option>安全合规部</option></select>
+    </div>
+    <div class="form-row"><label>角色（可多选）</label>
+      <div class="checks">
+        <label><input type="checkbox"> 企业管理员</label>
+        <label><input type="checkbox" checked> 部门管理员</label>
+        <label><input type="checkbox" checked> 运维工程师</label>
+        <label><input type="checkbox"> 只读成员</label>
+      </div>
+    </div>
+    <div class="form-row"><label>登录方式</label>
+      <div class="checks"><label><input type="checkbox" checked> 邮箱密码</label><label><input type="checkbox" disabled> 微信（待接入）</label><label><input type="checkbox" disabled> 企业 OIDC</label></div>
+    </div>
+  </div>
+  <div class="modal-ft">
+    <button class="btn" data-close="userModal">取消</button>
+    <button class="btn btn-primary" onclick="closeModal('userModal');toast('原型示意：已发送激活邮件')">创建并邀请</button>
+  </div>
+</div>
+
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='users';</script>
+<script src="app.js"></script>
+</body>
+</html>

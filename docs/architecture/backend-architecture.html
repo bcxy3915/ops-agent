@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>运维智能体 · 当前源码架构总览</title>
+<style>
+:root{--bg:#f3f7ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--tint:#f4f8ff;--text:#17233a;--muted:#64748b;--green:#0e9f6e;--amber:#b45309;--line:#3b82f6}
+*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:linear-gradient(180deg,#f7fbff,var(--bg));color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:1380px;margin:0 auto}h1{font-size:26px;margin:0 0 6px}p.sub{color:var(--muted);margin:0 0 24px}.layer{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:18px;box-shadow:0 6px 18px rgba(30,64,175,.07)}.layer>h2{font-size:17px;margin:0 0 14px;color:var(--head)}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.card{border:1px solid var(--border);border-radius:12px;background:var(--tint);padding:13px}.card h3{font-size:14px;margin:0 0 7px}.card p{font-size:12px;color:var(--muted);margin:0}.stack{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.infra{border:1px dashed var(--border);border-radius:12px;padding:13px;background:#fff}.infra b{display:block;font-size:13px;margin-bottom:5px}.infra span{font-size:12px;color:var(--muted)}.arrow{text-align:center;color:var(--line);font-size:22px;margin:-6px 0 12px}.note{border-left:4px solid var(--amber);background:#fffbeb;padding:12px 14px;border-radius:10px;font-size:13px}.tag{display:inline-block;border-radius:5px;padding:1px 7px;font-size:12px;background:#e0edff;color:var(--head);margin-right:6px}@media(max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}.stack{grid-template-columns:repeat(2,1fr)}}@media(max-width:680px){.grid,.stack{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="wrap">
+<h1>运维智能体 · 当前源码架构总览</h1>
+<p class="sub">依据后端源码、配置与前端路由整理；旧版 PG/Spring AI 架构图仅作历史参考。</p>
+
+<section class="layer"><h2>1. 前端应用（Vue 3 + Vite）</h2><div class="grid">
+<div class="card"><h3>对话工作台</h3><p>会话历史、SSE 流式问答、引用角标、追问上下文。</p></div>
+<div class="card"><h3>服务与指标</h3><p>服务登记、健康检查、指标历史、时间窗对比展示。</p></div>
+<div class="card"><h3>告警与运维</h3><p>事件/规则/值班/通知渠道，确认、认领、恢复、静默与升级。</p></div>
+<div class="card"><h3>知识与治理</h3><p>文档、案例、审核、版本、检索测试、命中与质量统计。</p></div>
+<div class="card"><h3>RBAC 页面</h3><p>租户、部门、用户、角色权限矩阵与平台/企业/部门数据范围。</p></div>
+<div class="card"><h3>审计与诊断抽屉</h3><p>操作审计；服务自主诊断/巡检任务详情、步骤与证据回看。</p></div>
+<div class="card"><h3>API 层</h3><p>Axios 封装、JWT 注入、错误处理、SSE 直连与任务接口。</p></div>
+<div class="card"><h3>状态与路由</h3><p>Pinia 登录态、权限点守卫、平台管理员限制、旧路径重定向。</p></div>
+</div></section>
+
+<div class="arrow">↓ HTTPS / REST + SSE</div>
+
+<section class="layer"><h2>2. 后端应用（Spring Boot 4.1.2 · Java 21）</h2><div class="grid">
+<div class="card"><h3>对话与 AI 网关</h3><p>chat 会话/消息/轮次；LangChain4j 模型、流式、记忆、查询改写、结构化输出。</p></div>
+<div class="card"><h3>只读工具层</h3><p>健康检查、指标查询、指标目录、服务发现；工具结果进入受控诊断上下文。</p></div>
+<div class="card"><h3>检索与知识</h3><p>ES 向量/BM25、混合召回、同文档治理、精排、引用复核、文档/案例/版本/索引任务。</p></div>
+<div class="card"><h3>巡检与诊断</h3><p>即时巡检、指标窗、业务探针、日志取证；持久化任务、步骤、证据与有界 ReAct。</p></div>
+<div class="card"><h3>告警闭环</h3><p>规则评估、事件、去重/静默/维护窗口、升级、确认/认领/恢复、已读汇总。</p></div>
+<div class="card"><h3>运维治理</h3><p>服务、指标采样、快照、维护窗口、值班、通知渠道与记录。</p></div>
+<div class="card"><h3>安全与权限</h3><p>JWT、RBAC 权限码、租户/部门数据范围、服务端鉴权与审计注解。</p></div>
+<div class="card"><h3>横切能力</h3><p>限流、字段加密、敏感脱敏、Resilience4j 超时/重试/熔断、Actuator 与 OpenAPI。</p></div>
+</div></section>
+
+<div class="arrow">↓ 持久化 / 检索 / 外部模型</div>
+
+<section class="layer"><h2>3. 基础设施与外部依赖</h2><div class="stack">
+<div class="infra"><b>MySQL 8.4</b><span>业务事实、权限、对话、知识分块、任务步骤与证据、索引任务。</span></div>
+<div class="infra"><b>Elasticsearch 8.19.6</b><span>向量与 BM25 检索投影；候选 ACL 过滤后仍做业务复核。</span></div>
+<div class="infra"><b>Redis 7.4</b><span>多实例共享限流额度与状态缓存。</span></div>
+<div class="infra"><b>模型服务</b><span>DeepSeek 兼容聊天模型；百炼兼容 embedding；可选 Xinference 精排。</span></div>
+<div class="infra"><b>通知出口</b><span>JavaMail 邮件；Webhook 渠道；记录发送结果与重试。</span></div>
+</div></section>
+
+<section class="note"><span class="tag">边界</span>当前不开放任意命令执行、自由 URL 探测、凭据写入、部署/回滚、审批工作流或多 Agent 并行执行；PostgreSQL/Pgvector 为 legacy 保留项。</section>
+</div></body></html>

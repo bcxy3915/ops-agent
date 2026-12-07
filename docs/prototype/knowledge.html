@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .scope-hint{font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .kb-table td{font-size:13px}
+  .kb-title{font-weight:600}
+  .kb-sub{font-size:11.5px;color:var(--text-muted);margin-top:2px}
+</style>
+</head>
+<body data-page-id="knowledge">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>知识库 <span class="page-sub" id="kbSub">公共 / 本企业 / 本部门 / 我的私有 · 审核后进入检索</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <span class="pill">运维一部</span>
+        <button class="btn btn-primary btn-sm" id="uploadBtn" onclick="openModal('uploadModal')">＋ 上传知识</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="tabs" data-tab-group="kb">
+          <div class="tab active" data-tab="all" onclick="switchScope('all', this)">全部可见</div>
+          <div class="tab" data-tab="public" onclick="switchScope('public', this)">公共知识</div>
+          <div class="tab" data-tab="tenant" onclick="switchScope('tenant', this)">本企业</div>
+          <div class="tab" data-tab="dept" onclick="switchScope('dept', this)">本部门</div>
+          <div class="tab" data-tab="mine" onclick="switchScope('mine', this)">我的私有</div>
+          <div class="tab" data-tab="review" onclick="switchScope('review', this)">待审核 <span class="tag tag-warning">2</span></div>
+        </div>
+
+        <div class="scope-hint">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="scopeHintTenant">当前检索范围：<b>公共</b> + <b>本企业</b> + <b>本部门（含子部门）</b> + <b>我的私有</b>；待审核文档仅审核人可见。</span><span id="scopeHintPlatform" hidden>平台视图：仅展示平台公共知识；所有租户可检索，企业侧只读。</span>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">知识文档</div>
+            <div style="display:flex;gap:8px">
+              <input class="input" placeholder="搜索标题 / 标签 / 服务" style="width:220px">
+              <select class="select" style="width:140px"><option>全部状态</option><option>已验证</option><option>待审核</option><option>草稿</option></select>
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table kb-table">
+              <thead>
+                <tr><th>文档</th><th>可见性</th><th>归属</th><th>状态</th><th>版本</th><th>更新</th><th style="text-align:right">操作</th></tr>
+              </thead>
+              <tbody id="kbBody">
+                <tr data-scope="public">
+                  <td><div class="kb-title">HikariCP 连接池调优与排障</div><div class="kb-sub">内置知识 · 平台维护</div></td>
+                  <td><span class="tag tag-primary">公共</span></td>
+                  <td>平台</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v5</td><td class="muted">2026-10-20</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text platform-op" style="display:none">编辑</span><span class="btn-text platform-op" style="display:none;color:var(--danger)">下线</span></td>
+                </tr>
+                <tr data-scope="public">
+                  <td><div class="kb-title">Kubernetes 故障排查手册</div><div class="kb-sub">内置知识 · 平台维护</div></td>
+                  <td><span class="tag tag-primary">公共</span></td>
+                  <td>平台</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v3</td><td class="muted">2026-10-12</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text platform-op" style="display:none">编辑</span><span class="btn-text platform-op" style="display:none;color:var(--danger)">下线</span></td>
+                </tr>
+                <tr data-scope="public">
+                  <td><div class="kb-title">PostgreSQL 慢查询排查手册</div><div class="kb-sub">内置知识 · 平台维护</div></td>
+                  <td><span class="tag tag-primary">公共</span></td>
+                  <td>平台</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v2</td><td class="muted">2026-10-08</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text platform-op" style="display:none">编辑</span><span class="btn-text platform-op" style="display:none;color:var(--danger)">下线</span></td>
+                </tr>
+                <tr data-scope="public">
+                  <td><div class="kb-title">Kafka 消费堆积排查手册</div><div class="kb-sub">内置知识 · 平台维护</div></td>
+                  <td><span class="tag tag-primary">公共</span></td>
+                  <td>平台</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v4</td><td class="muted">2026-10-15</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text platform-op" style="display:none">编辑</span><span class="btn-text platform-op" style="display:none;color:var(--danger)">下线</span></td>
+                </tr>
+                <tr data-scope="tenant">
+                  <td><div class="kb-title">生产环境变更管理规范</div><div class="kb-sub">企业级 · 运维一部</div></td>
+                  <td><span class="tag tag-teal">本企业</span></td>
+                  <td>赵敏 · 运维二部</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v2</td><td class="muted">2026-10-18</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text">编辑</span></td>
+                </tr>
+                <tr data-scope="dept">
+                  <td><div class="kb-title">todo-service 连接池应急预案</div><div class="kb-sub">部门级 · 关联 todo-service</div></td>
+                  <td><span class="tag tag-teal">本部门</span></td>
+                  <td>张伟 · 运维一部</td>
+                  <td><span class="tag tag-success">已验证</span></td>
+                  <td>v3</td><td class="muted">2026-10-22</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text">编辑</span><span class="btn-text" style="color:var(--danger)">删除</span></td>
+                </tr>
+                <tr data-scope="dept">
+                  <td><div class="kb-title">payment-gateway 5xx 处置 SOP</div><div class="kb-sub">部门级 · 关联 payment-gateway</div></td>
+                  <td><span class="tag tag-teal">本部门</span></td>
+                  <td>李娜 · 运维一部</td>
+                  <td><span class="tag tag-warning">待部门审核</span></td>
+                  <td>v1</td><td class="muted">2026-10-23</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text" style="color:var(--warning)">审核</span></td>
+                </tr>
+                <tr data-scope="mine">
+                  <td><div class="kb-title">order-db 连接泄漏定位笔记</div><div class="kb-sub">个人草稿 · 仅自己可见</div></td>
+                  <td><span class="tag tag-info">私有</span></td>
+                  <td>张伟 · 运维一部</td>
+                  <td><span class="tag tag-info">草稿</span></td>
+                  <td>v1</td><td class="muted">2026-10-24</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text">编辑</span><span class="btn-text" style="color:var(--primary)">提交审核</span></td>
+                </tr>
+                <tr data-scope="mine">
+                  <td><div class="kb-title">MQ 消费堆积排查记录</div><div class="kb-sub">已提交 · 等待部门审核</div></td>
+                  <td><span class="tag tag-teal">本部门</span></td>
+                  <td>张伟 · 运维一部</td>
+                  <td><span class="tag tag-warning">待部门审核</span></td>
+                  <td>v1</td><td class="muted">2026-10-24</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text muted">撤回</span></td>
+                </tr>
+                <tr data-scope="review">
+                  <td><div class="kb-title">Redis 集群迁移方案</div><div class="kb-sub">企业级 · 等待企业管理员审核</div></td>
+                  <td><span class="tag tag-teal">本企业</span></td>
+                  <td>王强 · 运维一部</td>
+                  <td><span class="tag tag-warning">待企业审核</span></td>
+                  <td>v1</td><td class="muted">2026-10-23</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text" style="color:var(--warning)">审核</span></td>
+                </tr>
+                <tr data-scope="review">
+                  <td><div class="kb-title">缓存雪崩应急预案</div><div class="kb-sub">部门级 · 等待部门管理员审核</div></td>
+                  <td><span class="tag tag-teal">本部门</span></td>
+                  <td>陈晨 · 运维一部</td>
+                  <td><span class="tag tag-warning">待部门审核</span></td>
+                  <td>v1</td><td class="muted">2026-10-24</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text" style="color:var(--warning)">审核</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card-bd" style="border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center">
+            <span class="muted" style="font-size:12px"><span id="docCount">共 11 篇</span> · 当前范围：<b id="scopeLabel">全部可见</b></span>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-sm" onclick="toggleRoleHint()">查看权限说明</button>
+              <button class="btn btn-sm btn-primary" onclick="openModal('uploadModal')">上传知识</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-warning" style="margin-top:16px" id="permHint" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>可见性由「租户 + 部门树 + 可见范围 + 审核状态」共同决定：公共全员可读；本企业仅本企业；本部门含子部门；我的私有仅本人；待审核仅审核人可见。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+
+<!-- 上传知识 -->
+<div class="modal-mask" id="uploadModalMask" onclick="closeModal('uploadModal')"></div>
+<div class="modal" id="uploadModal" style="width:600px">
+  <div class="modal-hd"><h3 id="uploadTitle">上传知识</h3><button class="btn btn-sm" data-close="uploadModal">关闭</button></div>
+  <div class="modal-bd">
+    <div class="form-row"><label>标题</label><input class="input" id="uploadName" placeholder="如：order-db 连接池应急预案"></div>
+    <div class="form-row"><label>正文</label><textarea class="input" id="uploadContent" style="height:110px;padding:10px;resize:vertical" placeholder="支持 Markdown；提交后进入审核"></textarea></div>
+    <div class="form-row"><label>可见范围</label>
+      <select class="select" id="uploadVisibility"><option>本部门（推荐）</option><option>本企业（需企业审核）</option><option>仅自己（草稿）</option></select>
+    </div>
+    <div class="form-row"><label>归属（自动）</label><input class="input" id="uploadOwner" value="星海科技 / 运维一部 / 张伟" disabled></div>
+    <div class="alert alert-info" style="font-size:12px" id="uploadNote">
+      提交后本部门审核人可查看；审核通过后按所选范围进入检索。平台管理员不会参与审核。
+    </div>
+  </div>
+  <div class="modal-ft">
+    <button class="btn" data-close="uploadModal">取消</button>
+    <button class="btn" id="uploadDraft" onclick="closeModal('uploadModal');toast('原型示意：已保存为草稿')">保存草稿</button>
+    <button class="btn btn-primary" id="uploadSubmit" onclick="closeModal('uploadModal');toast('原型示意：已提交审核')">提交审核</button>
+  </div>
+</div>
+
+<!-- 文档详情演示：采用确认的 Elasticsearch 示例，非当前行的真实数据 -->
+<div class="modal-mask" id="documentDetailModalMask" onclick="closeModal('documentDetailModal')"></div>
+<div class="modal" id="documentDetailModal" style="width:1440px;max-width:96vw;overflow:hidden">
+  <div class="modal-hd" style="padding:10px 18px"><h3>文档详情 · Elasticsearch 示例原型</h3><button class="btn btn-sm" data-close="documentDetailModal">关闭</button></div>
+  <iframe title="文档详情三栏原型" src="document-detail.html" style="display:block;width:100%;height:80vh;border:0"></iframe>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='knowledge';</script>
+<script src="app.js"></script>
+<script>
+  // 文档详情使用独立页面，避免影响原有上传与权限演示。
+  document.querySelectorAll('#kbBody .btn-text').forEach(button => {
+    if (button.textContent.trim() !== '查看') return;
+    button.setAttribute('role', 'button');
+    button.tabIndex = 0;
+    button.onclick = () => openModal('documentDetailModal');
+    button.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openModal('documentDetailModal');
+      }
+    };
+  });
+  const IS_PLATFORM = currentRole() === 'PLATFORM_ADMIN';
+  const SCOPE_LABEL = { all:'全部可见', public:'公共知识', tenant:'本企业', dept:'本部门', mine:'我的私有', review:'待审核' };
+
+  function switchScope(scope, el){
+    if (IS_PLATFORM && scope !== 'public') return;
+    document.querySelectorAll('#kbBody tr').forEach(tr=>{
+      tr.style.display = (scope==='all' || tr.dataset.scope===scope) ? '' : 'none';
+    });
+    const visible = Array.from(document.querySelectorAll('#kbBody tr')).filter(tr => tr.style.display !== 'none').length;
+    document.getElementById('docCount').textContent = `共 ${visible} 篇`;
+    document.getElementById('scopeLabel').textContent = SCOPE_LABEL[scope] || scope;
+  }
+
+  function toggleRoleHint(){
+    const h=document.getElementById('permHint'); h.hidden = !h.hidden;
+  }
+
+  if (IS_PLATFORM) {
+    // 1. 只保留「公共知识」Tab
+    document.querySelectorAll('[data-tab-group="kb"] .tab').forEach(t => {
+      if (t.dataset.tab !== 'public') t.style.display = 'none';
+    });
+    const pub = document.querySelector('[data-tab-group="kb"] .tab[data-tab="public"]');
+    if (pub) {
+      document.querySelectorAll('[data-tab-group="kb"] .tab').forEach(t => t.classList.remove('active'));
+      pub.classList.add('active');
+    }
+
+    // 2. 只展示公共知识行
+    document.querySelectorAll('#kbBody tr').forEach(tr => {
+      tr.style.display = tr.dataset.scope === 'public' ? '' : 'none';
+    });
+
+    // 3. 文案与计数
+    document.getElementById('scopeLabel').textContent = '平台公共知识';
+    document.getElementById('docCount').textContent = '共 4 篇';
+    document.getElementById('scopeHintTenant').hidden = true;
+    document.getElementById('scopeHintPlatform').hidden = false;
+    document.getElementById('uploadBtn').textContent = '＋ 上传平台知识';
+    document.getElementById('kbSub').textContent = '平台内置知识 · 全租户只读 · 平台统一维护';
+    const ph = document.querySelector('#permHint span');
+    if (ph) ph.textContent = '平台视图：内置知识为 PUBLIC，所有租户可检索；平台负责维护，企业侧只读。';
+
+    // 4. 上传弹窗切换为平台模式
+    document.getElementById('uploadTitle').textContent = '上传平台知识';
+    document.getElementById('uploadName').placeholder = '如：Kubernetes 故障排查手册';
+    document.getElementById('uploadContent').placeholder = '支持 Markdown；发布后立即对全平台租户生效';
+    const v = document.getElementById('uploadVisibility');
+    v.innerHTML = '<option>平台公共（PUBLIC）</option>';
+    v.disabled = true;
+    document.getElementById('uploadOwner').value = '平台 / 平台运维';
+    document.getElementById('uploadNote').textContent = '平台知识对所有租户可见，仅平台管理员可维护；发布后直接进入公共知识库，企业侧只读。';
+    document.getElementById('uploadDraft').style.display = 'none';
+    const s = document.getElementById('uploadSubmit');
+    s.textContent = '发布平台知识';
+    s.onclick = function(){ closeModal('uploadModal'); toast('原型示意：平台知识已发布'); };
+
+    // 5. 平台维护操作（编辑 / 下线）
+    document.querySelectorAll('.platform-op').forEach(el => el.style.display = '');
+  }
+</script>
+</body>
+</html>

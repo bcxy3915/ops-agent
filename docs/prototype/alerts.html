@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>告警中心 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .sev{width:4px;height:34px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:10px}
+  .sev-danger{background:var(--danger)} .sev-warning{background:var(--warning)} .sev-muted{background:#CBD5E1}
+  .alert-title{font-weight:600;font-size:13.5px}
+  .alert-sub{font-size:11.5px;color:var(--text-muted);margin-top:2px}
+  .mono-sm{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--text-secondary)}
+</style>
+</head>
+<body data-page-id="alerts">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>告警中心 <span class="page-sub" id="alertSub">按部门隔离 · 认领 / 恢复 / 静默按权限</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <span class="pill">运维一部</span>
+        <button class="btn btn-sm" id="batchAckBtn" onclick="toast('原型示意：批量确认')">批量确认</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="k">待处理</div><div class="v" style="color:var(--danger)">3</div></div>
+          <div class="stat-card"><div class="k">今日触发</div><div class="v">7</div></div>
+          <div class="stat-card"><div class="k">已诊断</div><div class="v" style="color:var(--success)">5</div></div>
+          <div class="stat-card"><div class="k">平均诊断耗时</div><div class="v">42 <small>秒</small></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">告警事件</div>
+            <div style="display:flex;gap:8px">
+              <select class="select" style="width:150px" id="deptFilter"><option>全部部门</option><option selected>运维一部</option></select>
+              <select class="select" style="width:150px" id="tenantFilter" hidden><option>全部租户</option><option>星海科技</option><option>云帆物流</option><option>北辰制造</option></select>
+              <select class="select" style="width:140px"><option>全部状态</option><option>FIRING</option><option>ACKNOWLEDGED</option><option>RESOLVED</option></select>
+              <input class="input" placeholder="搜索服务" style="width:160px">
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table">
+              <thead><tr><th>告警</th><th id="alertOwnerHeader">部门 / 服务</th><th>状态</th><th>触发时间</th><th>诊断</th><th style="text-align:right">操作</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="sev sev-danger"></span><span class="alert-title">payment-gateway 5xx 错误率突增</span><div class="alert-sub">阈值 &gt; 5% 持续 60s · 当前 12.4%</div></td>
+                  <td><span class="cell-dept">运维一部 / payment-gateway</span><span class="cell-tenant" hidden>星海科技 / payment-gateway</span></td>
+                  <td><span class="tag tag-danger">FIRING</span></td>
+                  <td class="muted">10:02:11</td>
+                  <td><span class="tag tag-teal">已诊断</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span><span class="btn-text tenant-action">认领</span><span class="btn-text tenant-action" style="color:var(--success)">恢复</span></td>
+                </tr>
+                <tr>
+                  <td><span class="sev sev-warning"></span><span class="alert-title">order-db 连接池使用率过高</span><div class="alert-sub">阈值 &gt; 85% 持续 120s · 当前 91%</div></td>
+                  <td><span class="cell-dept">运维一部 / order-db</span><span class="cell-tenant" hidden>星海科技 / order-db</span></td>
+                  <td><span class="tag tag-warning">ACKNOWLEDGED</span></td>
+                  <td class="muted">09:48:32</td>
+                  <td><span class="tag tag-teal">已诊断</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span><span class="btn-text tenant-action">静默</span><span class="btn-text tenant-action" style="color:var(--success)">恢复</span></td>
+                </tr>
+                <tr>
+                  <td><span class="sev sev-warning"></span><span class="alert-title">todo-service P99 延迟升高</span><div class="alert-sub">阈值 &gt; 800ms 持续 60s · 当前 1.2s</div></td>
+                  <td><span class="cell-dept">运维一部 / todo-service</span><span class="cell-tenant" hidden>星海科技 / todo-service</span></td>
+                  <td><span class="tag tag-muted">SILENCED</span></td>
+                  <td class="muted">09:30:05</td>
+                  <td><span class="tag tag-info">诊断中</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span><span class="btn-text tenant-action">解除静默</span></td>
+                </tr>
+                <tr>
+                  <td><span class="sev sev-muted"></span><span class="alert-title">order-service 磁盘使用率</span><div class="alert-sub">阈值 &gt; 80% · 当前 82%</div></td>
+                  <td><span class="cell-dept">运维一部 / order-service</span><span class="cell-tenant" hidden>星海科技 / order-service</span></td>
+                  <td><span class="tag tag-success">RESOLVED</span></td>
+                  <td class="muted">08:12:40</td>
+                  <td><span class="tag tag-teal">已诊断</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span></td>
+                </tr>
+                <tr>
+                  <td><span class="sev sev-danger"></span><span class="alert-title">kafka-cluster 消费堆积</span><div class="alert-sub">lag &gt; 10万 · 当前 18.6万</div></td>
+                  <td><span class="cell-dept">运维二部 / kafka-cluster</span><span class="cell-tenant" hidden>星海科技 / kafka-cluster</span></td>
+                  <td><span class="tag tag-danger">FIRING</span></td>
+                  <td class="muted">09:55:18</td>
+                  <td><span class="tag tag-teal">已诊断</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span></td>
+                </tr>
+                <tr class="platform-only-row" data-tenant="云帆物流" style="display:none">
+                  <td><span class="sev sev-danger"></span><span class="alert-title">yunfan-order-service 5xx 错误率突增</span><div class="alert-sub">阈值 &gt; 5% 持续 60s · 当前 8.7%</div></td>
+                  <td><span class="cell-dept" hidden>云帆物流 / 运维部 / yunfan-order-service</span><span class="cell-tenant">云帆物流 / yunfan-order-service</span></td>
+                  <td><span class="tag tag-danger">FIRING</span></td>
+                  <td class="muted">10:01:42</td>
+                  <td><span class="tag tag-teal">已诊断</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span></td>
+                </tr>
+                <tr class="platform-only-row" data-tenant="北辰制造" style="display:none">
+                  <td><span class="sev sev-warning"></span><span class="alert-title">beichen-mes-service 队列积压</span><div class="alert-sub">lag &gt; 5万 · 当前 6.2万</div></td>
+                  <td><span class="cell-dept" hidden>北辰制造 / 平台组 / beichen-mes-service</span><span class="cell-tenant">北辰制造 / beichen-mes-service</span></td>
+                  <td><span class="tag tag-warning">ACKNOWLEDGED</span></td>
+                  <td class="muted">09:58:10</td>
+                  <td><span class="tag tag-info">诊断中</span></td>
+                  <td style="text-align:right"><span class="btn-text">详情</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card-bd" style="border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center">
+            <span class="muted" style="font-size:12px" id="alertFooterLeft">当前角色：部门管理员 · 仅可见运维一部（含子部门）告警；kafka-cluster 属运维二部，仅可查看不可处置。</span>
+            <span class="muted" style="font-size:12px" id="alertFooterRight">权限：alert:read / alert:ack / alert:resolve / alert:silence</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='alerts';</script>
+<script src="app.js"></script>
+<script>
+  if (currentRole() === 'PLATFORM_ADMIN') {
+    document.getElementById('deptFilter').hidden = true;
+    document.getElementById('tenantFilter').hidden = false;
+    document.getElementById('alertOwnerHeader').textContent = '租户 / 服务';
+    document.getElementById('alertSub').textContent = '按租户隔离 · 只读查看 · 处置按权限';
+    document.querySelectorAll('.cell-dept').forEach(el => el.hidden = true);
+    document.querySelectorAll('.cell-tenant').forEach(el => el.hidden = false);
+    document.querySelectorAll('.platform-only-row').forEach(el => el.style.display = '');
+    document.querySelectorAll('.tenant-action').forEach(el => el.style.display = 'none');
+    document.getElementById('batchAckBtn').style.display = 'none';
+    document.getElementById('alertFooterLeft').textContent = '当前角色：平台管理员 · 全平台租户；按租户查看，不细分部门。';
+    document.getElementById('alertFooterRight').textContent = '权限：alert:read（跨租户只读）';
+  }
+</script>
+</body>
+</html>

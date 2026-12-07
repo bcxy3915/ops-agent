@@ -1,250 +1,238 @@
-![Backend CI](https://github.com/bcxy3915/ops-agent/actions/workflows/ci.yml/badge.svg)
+# Ops Agent Core
 
-> 当前分支：`migration/langchain4j`。生产代码及 Maven 依赖已统一为 LangChain4j，Spring AI 已移除。
-> 同步/流式 Agent、记忆、工具、诊断与知识链路已切换；真实模型、数据库与页面验收仍需进行。
-> 迁移范围、测试命令和进度见 [迁移执行记录](docs/migration/langchain4j/01-baseline-and-poc.md)。
-> 配置统一使用 `ops-agent.ai.*`，原 `spring.ai.*` 仅保留取值兼容；`provider` 不再生效。向量表使用现有初始化脚本，不自动重建。
-> 旧版本保留在 `maintenance/spring-ai`；下文历史功能与版本信息在迁移中逐项核对。
+> 运维智能体后端：基于 LangChain4j、RAG 混合检索、受控只读工具、告警闭环、知识治理与多租户 RBAC 的 Spring Boot 服务。
+>
+> 当前定位是**可追溯的只读诊断助手与运维管理后台**，不包含任意命令执行、自动部署/回滚、审批工作流或多 Agent 并行变更。
 
-<h1 align="center">Ops Agent</h1>
+## 目录
 
-<p align="center">
-  通用运维智能体 —— 用自然语言诊断服务问题的 AI 应用<br />
-  基于 LangChain4j + RAG + Tool Calling，实现「服务无关」的自动化运维诊断平台
-</p>
+- [主要功能](#主要功能)
+- [技术栈](#技术栈)
+- [架构与链路文档](#架构与链路文档)
+- [项目结构](#项目结构)
+- [运行与部署](#运行与部署)
+- [API 概览](#api-概览)
+- [测试与质量](#测试与质量)
+- [路线图与边界](#路线图与边界)
 
-<p align="center">
-  <a href="#特性">特性</a> ·
-  <a href="#技术栈">技术栈</a> ·
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#api-概览">API 概览</a> ·
-  <a href="#项目结构">项目结构</a> ·
-  <a href="#测试">测试</a> ·
-  <a href="#roadmap">Roadmap</a>
-</p>
+## 主要功能
 
----
+### AI 问答与诊断
 
-## ✨ 特性
+- 多轮会话、消息历史、对话轮次租约与记忆回填。
+- SSE 流式答案、知识引用、查询指代消解与结构化诊断输出。
+- 受控只读工具：健康检查、指标查询、指标目录、服务发现。
+- 有界自主诊断：最大轮次、时间预算、步骤与证据持久化，结论区分健康、异常与证据不足。
 
-### 🧠 AI 运维诊断
-- **自然语言问答**：输入问题即可获得根因分析与处置建议，支持流式输出（SSE）
-- **RAG + Tool Calling 融合**：System Prompt 引导模型自动选择「查知识库」或「调工具」
-- **多轮对话记忆**：ChatMemory + 会话隔离，追问上下文自动衔接
-- **来源溯源**：诊断结论携带参考知识（文档/案例）的引用片段、得分与版本，回答可追溯
-- **内嵌追问**：基于告警上下文继续深挖根因，无需离开页面
+### RAG 与知识治理
 
-### 🔎 RAG 检索架构
-- 多格式文档加载（Markdown / PDF / Word）
-- **混合检索**：向量检索（Elasticsearch）+ BM25 关键词检索，增量加载避免重复入库
-- **RRF 融合 + Reranker 精排**：gte-rerank-v2 提升首位命中率
-- **可演进设计**：向量与 BM25 共用 Elasticsearch ACL 预过滤，并通过 MySQL 权威状态复核候选
+- Markdown / DOCX / PDF / TXT 解析，结构化切分与标题上下文保留。
+- MySQL 保存业务事实、文档原文、分块、权限与索引任务；Elasticsearch 保存向量与 BM25 检索投影。
+- 混合召回、同文档候选治理、可选 Xinference 精排、权限复核与引用溯源。
+- 文档审核、版本回滚、案例沉淀、命中日志、冲突解决、质量检查与统计覆盖度。
 
-### 🛠 服务无关设计
-- 工具签名只接收 `serviceName`，服务地址从注册中心动态获取 —— **加新服务不改代码**
-- `queryServiceHealth` / `queryMetric` / `listMetrics` / `listServicesByStatus`
-- 数据库驱动的服务注册中心 + REST API 动态注册/更新/下线
-- 定时健康检查（30 秒轮询），服务状态实时更新（UP / DOWN / UNKNOWN）
+### 告警与运维闭环
 
-### 🚨 告警中心
-- **告警状态机**：FIRING → ACKNOWLEDGED → RESOLVED，支持静默/解除静默/认领/接管
-- **多级升级策略**：L1/L2 逐级升级（OPERATOR / ADMIN），触发条件 + 升级通知
-- **批量静默**：一次静默多条告警，跳过已恢复项并回显处理结果
-- **告警汇总**：待处理/触发中/今日/已诊断等实时统计，驱动首页仪表盘
-- **告警已读**：未读红点、全部已读，状态回退视为新事件
+- 指标采样、告警规则、事件评估、去重、静默、维护窗口、升级与已读汇总。
+- 告警认领、确认、恢复、批量确认/静默；故障快照与诊断记录关联。
+- 值班成员、邮件/Webhook 通知渠道、发送记录与重试任务。
 
-### 🧰 运维治理
-- **维护窗口**：指定服务+原因+到期时间，窗口期内自动抑制告警与通知，到期自动解除
-- **值班管理**：主值班/备值班多人配置，首报→主值班、L1→备值班、L2→ADMIN，支持角色兜底
-- **通知渠道**：邮件等渠道统一注册，通知记录可查
-- **故障快照**：故障现场自动留存，便于复盘与案例沉淀
+### 安全与治理
 
-### 📚 知识库管理
-- 文档库：上传/重建索引/版本管理（Markdown / PDF / Word）
-- 故障案例：从诊断沉淀案例，三态流转（真实根因/有效处置/脱敏），支持确认与修正
-- 检索可视化：混合检索过程可视化，命中日志与质量评估
-- 统计看板：文档数、待沉淀案例、本月知识命中
+- JWT 认证、RBAC 权限码、租户/部门数据范围校验。
+- 操作审计、接口限流、敏感字段脱敏、字段加密、第三方超时/重试/熔断。
 
-### 🔐 安全合规
-- **JWT + RBAC**：Spring Security 认证授权，ADMIN / OPERATOR / VIEWER 三级角色
-- **操作审计**：AOP 注解式审计日志，关键操作全程留痕
-- **接口限流**：Bucket4j 令牌桶，注解式限流
-- **敏感信息脱敏**：`@Sensitive` 注解 + Jackson 序列化器，日志/响应自动脱敏
-- **字段加密**：敏感字段加密存储
-- **第三方容错**：Resilience4j 超时/重试/熔断
+## 技术栈
 
-## 📦 技术栈
+版本以 `pom.xml` 和 `application.yml` 为准。
 
-| 层级 | 技术 |
-| :--- | :--- |
-| 语言 | Java 21 |
-| 框架 | Spring Boot 4.1.2 |
-| AI 框架 | LangChain4j 1.23.0 |
-| Chat 模型 | DeepSeek（deepseek-chat，OpenAI 协议） |
-| Embedding | 阿里云百炼 text-embedding-v3（1024 维） |
-| Reranker | 阿里云百炼 gte-rerank-v2 |
-| 向量与关键词检索 | Elasticsearch 8.19.6（dense_vector + BM25） |
-| 业务数据库 | MySQL 8.4 + MyBatis-Plus 3.5.18 |
-| 安全 | Spring Security + JWT（jjwt 0.12.6） |
-| 限流 | Bucket4j 8.10.1 |
+| 分类 | 技术 / 组件 |
+| --- | --- |
+| 语言与运行时 | Java 21 |
+| 应用框架 | Spring Boot 4.1.2、Spring MVC、WebFlux、Validation、Actuator |
+| AI 框架 | LangChain4j 1.23.0、`langchain4j-open-ai` |
+| 业务数据库 | MySQL 8.4、MyBatis-Plus 3.5.18、JSQLParser |
+| 检索存储 | Elasticsearch 8.19.6、LangChain4j Elasticsearch 适配器、自定义 ES 网关 |
+| 缓存 / 限流 | Redis 7.4、Bucket4j 8.10.1、Caffeine |
+| 安全 | Spring Security、jjwt 0.12.6 |
 | 容错 | Resilience4j 2.3.0 |
-| 通知 | JavaMail |
-| 文档解析 | Apache POI（docx） |
+| 通知与文档解析 | JavaMail、Apache POI 5.2.5、PDFBox 3.0.7、Commonmark、jtokkit |
 | API 文档 | springdoc-openapi 3.2.0 |
-| 流式输出 | WebFlux + SSE |
-| 测试 | JUnit + JaCoCo（覆盖率） |
+| 测试 | Spring Boot Test、JUnit、Reactor Test；覆盖率插件以 Maven 配置为准 |
 
-## 🚀 快速开始
+外部模型默认通过环境变量配置：聊天模型兼容 DeepSeek OpenAI 协议；Embedding 默认百炼兼容接口；精排可对接 Xinference 本地服务。
 
-### 1. 前置准备
+## 架构与链路文档
 
-- JDK 21、Maven 3.8+
-- Docker Desktop
-- DeepSeek API Key、阿里云百炼 API Key
+文档已按当前源码重新归类：
 
-### 2. 启动依赖服务
+| 文档 | 位置 |
+| --- | --- |
+| 架构总览说明 | [`docs/architecture/README.md`](docs/architecture/README.md) |
+| 当前源码架构图（HTML） | [`docs/architecture/backend-architecture.html`](docs/architecture/backend-architecture.html) |
+| 功能链路索引 | [`docs/flows/README.md`](docs/flows/README.md) |
+| 对话 RAG/工具链路 | [`docs/flows/chat-rag-tool-flow.html`](docs/flows/chat-rag-tool-flow.html) |
+| 告警诊断闭环链路 | [`docs/flows/alert-diagnosis-flow.html`](docs/flows/alert-diagnosis-flow.html) |
+| 知识入库审核链路 | [`docs/flows/knowledge-ingest-review-flow.html`](docs/flows/knowledge-ingest-review-flow.html) |
+| RBAC 数据链路 | [`docs/flows/rbac-tenant-dept-user-flow.html`](docs/flows/rbac-tenant-dept-user-flow.html) |
+| 服务诊断任务链路 | [`docs/flows/service-diagnosis-task-flow.html`](docs/flows/service-diagnosis-task-flow.html) |
+| 原型页面 | [`docs/prototype/README.md`](docs/prototype/README.md) |
+| 现状、路线与待复核问题 | [`docs/plan/README.md`](docs/plan/README.md) |
 
-```bash
-cd ops-ai-agent
-cp .env.example .env # 先填入 DB_PASSWORD
+## 项目结构
+
+```text
+src/main/java/com/example/opsaiagent/
+├── ai/                  # AI 网关、流式、记忆、查询改写、结构化输出适配
+├── alert/               # 告警规则、事件、升级、静默、已读与汇总
+├── audit/               # 审计注解、服务、查询与清理任务
+├── automation/         # 持久化巡检/诊断任务、步骤、证据、有界 ReAct 诊断
+├── chat/                # 会话、消息、轮次、问答控制器
+├── common/              # 通用 API、错误码与共享模型
+├── crypto/              # 敏感字段加密
+├── diagnosis/            # 结构化诊断记录与追问
+├── inspection/           # 即时巡检、指标窗、业务探针、日志取证
+├── knowledge/            # 文档、案例、版本、分块、索引任务、质量与统计
+├── maintenance/          # 维护窗口
+├── metrics/             # 指标采样、历史查询与清理
+├── notification/         # 通知渠道、记录与重试
+├── oncall/              # 值班成员
+├── ops/                 # 服务登记与健康检查
+├── ratelimit/           # 限流注解与桶策略
+├── rbac/                # 租户、部门、角色、权限与数据范围
+├── registry/            # 服务注册相关模型/服务
+├── resilience/           # 第三方容错配置
+├── retrieval/           # ES/BM25、向量候选、融合、精排与引用复核
+├── security/             # 认证、用户、JWT 与安全配置
+├── sensitive/           # 敏感信息脱敏
+├── snapshot/             # 故障快照
+├── tools/               # 只读 AI 工具绑定与工具实现
+└── OpsAiAgentApplication.java
+```
+
+资源与初始化脚本：
+
+```text
+src/main/resources/
+├── application.yml       # 提交的默认配置
+├── application-local.yml # 本地密钥与本机覆盖（不提交真实凭据）
+└── knowledge/            # 内置运维知识文档
+
+init-scripts/
+├── mysql/                # MySQL 8.4 全新环境 schema、seed 与迁移脚本
+├── elasticsearch/        # ES 索引初始化 HTTP 示例
+└── migrations/           # 早期历史 SQL，优先以 mysql/ 目录为准
+```
+
+## 运行与部署
+
+### 1. 前置条件
+
+- JDK 21
+- Maven 3.8+（或使用仓库内 `mvnw.cmd`）
+- Docker Desktop（本地启动 MySQL、Elasticsearch、Redis）
+- 模型 API Key：聊天模型、Embedding；如启用精排，还需 Xinference 服务与 API Key
+
+### 2. 启动本地依赖
+
+```powershell
+cd "D:\my projects\java ai\ops-agent\ops-ai-agent"
+copy .env.example .env
+# 编辑 .env，至少填写 DB_PASSWORD
 docker compose up -d mysql elasticsearch redis
-powershell -NoProfile -File scripts/initialize-elasticsearch.ps1
 ```
 
-首次启动 MySQL 空数据卷时自动执行 `init-scripts/mysql/schema.sql` 和 `seed.sql`。MySQL 映射到 `127.0.0.1:23306`，ES 映射到 `127.0.0.1:9200`。ES 初始化单独执行，不随业务库建表脚本混跑。已有数据卷不会重复初始化；结构升级使用 `init-scripts/mysql/migrations/`。
+| 服务 | 本地地址 | 说明 |
+| --- | --- | --- |
+| MySQL | `127.0.0.1:23306` | 业务库 `opsdb`；空数据卷自动执行 `init-scripts/mysql/schema.sql` 与 `seed.sql` |
+| Elasticsearch | `127.0.0.1:9200` | 向量与 BM25 检索投影；索引模板/别名需按 ES 初始化脚本准备 |
+| Redis | `127.0.0.1:6379` | 多实例共享限流额度；单实例开发可切换本地桶 |
 
-接口限流默认使用 Redis（`localhost:6379`），所有后端实例连接同一 Redis 并使用相同 Key 前缀。同步与 SSE 问答共享每用户容量 30、60 秒补满的令牌桶；自主诊断使用独立的容量 5、60 秒补满桶。用户额度按租户 ID 与用户 ID 隔离。额度不足返回 HTTP 429；Redis 异常返回 HTTP 503，业务和模型调用不会继续。仅单实例开发时可设置 `OPS_RATE_LIMIT_TYPE=bucket4j`。配置、部署及验证方式见 [Redis 分布式限流](docs/redis-rate-limit.md)。
+> PostgreSQL/Pgvector Compose 服务在 `docker-compose.yml` 中属于 `legacy` profile，不是当前默认数据源。
 
-MySQL 保存原文、分块、权限及持久化投递记录；ES 保存向量与 BM25 检索投影。投递失败自动退避重试，删除保留墓碑；投递向量只在 MySQL 暂存，ES 确认后清空。文档在全部分块同步成功后才标记为已发布。
+### 3. 配置环境变量与本地覆盖
 
-### 3. 配置环境变量
+应用默认读取 `application.yml`，本地敏感配置可放入 `application-local.yml` 或通过环境变量覆盖。关键变量：
 
-```bash
-cp .env.example .env        # 填入 DB_PASSWORD 等
+| 变量 | 用途 |
+| --- | --- |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | MySQL 连接 |
+| `ES_URL` / `ES_USERNAME` / `ES_PASSWORD` | Elasticsearch 连接 |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis 限流存储 |
+| `OPS_AI_BASE_URL` / `OPS_AI_API_KEY` / `OPS_AI_MODEL` | 聊天模型 |
+| `OPS_EMBEDDING_BASE_URL` / `OPS_EMBEDDING_API_KEY` / `OPS_EMBEDDING_MODEL` | Embedding 模型 |
+| `XINFERENCE_API_KEY` | 精排服务密钥 |
+| `JWT_SECRET` | JWT 签名密钥，生产环境必须替换为足够长度的随机值 |
+| `OPS_AES_KEY` | 字段加密密钥（Base64，32 字节） |
+| `OPS_CORS_ALLOWED_ORIGINS` | 前端跨域白名单，逗号分隔 |
+
+### 4. 启动后端
+
+```powershell
+.\mvnw.cmd spring-boot:run
 ```
 
-创建 `application-local.yml`（参考 `application.yml` 中的占位符说明）：
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:23306/opsdb?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
-    username: root
-    password: ${DB_PASSWORD}
-ops-agent:
-  ai:
-    api-key: ${OPS_AI_API_KEY}
-    embedding:
-      api-key: ${OPS_EMBEDDING_API_KEY}
-    elasticsearch:
-      url: http://localhost:9200
-```
-
-### 4. 启动应用
-
-```bash
-mvn spring-boot:run
-```
-
-启动时自动：加载 `resources/knowledge/` 完整原文及分块 → LangChain4j 生成向量 → MySQL 持久化投递 → 同步 ES 向量与 BM25 索引 → 开启健康检查调度。
-
-本地后端默认端口为 `18080`，前端开发地址为 `http://localhost:8888`，前端 `/api` 代理至 `http://localhost:18080`。默认跨域白名单允许 `http://localhost:8888` 和 `http://127.0.0.1:8888`；自定义部署地址通过 `OPS_CORS_ALLOWED_ORIGINS` 配置。
-
-旧 PostgreSQL 数据可先通过 `python scripts/migrate-local-postgres-to-mysql.py` 预检。工具只接受尚未开展业务的新 MySQL 初始化库，显式 `--execute` 才导入，并先保存源快照和目标备份；不得对已有 MySQL 业务库重复导入。切换前应停写旧应用，核对迁移期间增量。不要删除旧 PostgreSQL 数据卷。
-
-### 5. 验证
+后端默认端口：`18080`。
 
 | 用途 | 地址 |
-| :--- | :--- |
-| Swagger UI | http://localhost:18080/swagger-ui.html |
-| 流式测试页 | http://localhost:18080/stream-test.html |
-| 流式问答 | `POST /api/ops/ask/stream`（JSON：question / sessionId） |
+| --- | --- |
+| 健康检查 | `http://localhost:18080/actuator/health` |
+| OpenAPI / Swagger UI | `http://localhost:18080/swagger-ui.html` |
+| 前端开发地址 | `http://localhost:8888`，由 Vite 将 `/api` 代理到 `18080` |
 
-普通业务接口统一返回 `{ code, message, data }`。同步问答 `GET /api/ops/ask` 的答案与引用位于 `data`；知识重载和 BM25 测试同样使用该结构。SSE 流式问答直接输出事件流，不使用 JSON 响应包装。
+### 5. 部署注意事项
 
-## 🔌 API 概览
+- 本地 Compose 仅用于开发；远程部署必须启用 ES 认证/TLS、Redis 访问控制、数据库备份、密钥管理和网络隔离。
+- 应用不会自动读取 Compose `.env`；容器化部署时需通过环境变量或配置中心注入数据库、模型、JWT、加密与通知凭据。
+- 已有旧 MySQL 环境升级时，按 `init-scripts/mysql/migrations/` 顺序执行；全新环境不要重复导入历史快照。
+- 生产部署前应完成备份恢复、密钥轮换、日志脱敏、监控告警、多实例会话/任务一致性验证。
 
-| 模块 | 前缀 | 说明 |
-| :--- | :--- | :--- |
-| 智能体问答 | `/api/ops` | 同步/流式问答 |
-| 会话管理 | `/api/chat` | 会话列表/历史/清理 |
-| 服务注册 | `/api/services` | 服务 CRUD + 健康状态 |
-| 指标查询 | `/api/services/{serviceName}/metrics` | 实时指标 |
-| 知识库 | `/api/knowledge` | 文档/案例/检索/质量/统计/命中日志 |
-| 诊断 | `/api/diagnoses` | 诊断记录 + 来源溯源 + 追问 |
-| 告警事件 | `/api/alerts/events` | 状态机/批量静默/汇总 |
-| 告警规则 | `/api/alerts/rules` | 多级升级策略 |
-| 维护窗口 | `/api/maintenance/windows` | 维护窗口 CRUD |
-| 值班管理 | `/api/oncall/members` | 主/备值班成员 |
-| 通知 | `/api/notifications` | 渠道/记录 |
-| 故障快照 | `/api/snapshots` | 故障现场留存 |
-| 认证 | `/api/auth` | 登录/令牌 |
-| 用户管理 | `/api/users` | 用户 CRUD + 角色 |
-| 审计日志 | `/api/audit` | 操作审计查询 |
+## API 概览
 
-## 📁 项目结构
+普通业务接口统一返回 `{ code, message, data }`；SSE 流式问答直接输出事件流。
 
-```
-ops-ai-agent/
-├── docker-compose.yml                 # MySQL + Elasticsearch；legacy profile 保留旧 PG
-├── init-scripts/                      # mysql/ 业务表与数据；elasticsearch/ 检索索引
-├── .env.example                       # 环境变量模板
-└── src/
-    ├── main/java/com/example/opsaiagent/
-    │   ├── service/                   # Agent 核心（RAG + Tool 编排 + 流式）
-    │   ├── tools/                     # AI 工具集（健康/指标/服务发现）
-    │   ├── retrieval/                 # 检索（bm25 / fusion / rerank）
-    │   ├── loader/                    # 知识库加载器
-    │   ├── knowledge/                 # 知识库管理（文档/案例/质量/版本）
-    │   ├── diagnosis/                 # 诊断（溯源 + 追问）
-    │   ├── alert/                     # 告警（事件/规则/升级/已读）
-    │   ├── maintenance/               # 维护窗口
-    │   ├── oncall/                    # 值班管理
-    │   ├── notification/              # 通知渠道/模板
-    │   ├── snapshot/                  # 故障快照
-    │   ├── security/                  # JWT + RBAC + 用户
-    │   ├── audit/                     # 操作审计
-    │   ├── ratelimit/                 # 接口限流
-    │   ├── sensitive/                 # 敏感信息脱敏
-    │   ├── crypto/                    # 字段加密
-    │   ├── resilience/                # 第三方容错
-    │   ├── registry/                  # 服务注册中心
-    │   ├── metrics/                   # 指标采集
-    │   ├── controller/ dto/ entity/ mapper/ exception/ config/
-    │   └── util/
-    └── main/resources/
-        ├── application.yml            # 主配置（提交）
-        ├── application-local.yml      # 本地密钥（不提交）
-        ├── knowledge/                 # 内置运维知识文档
-        └── static/                    # 测试页
+| 模块 | 前缀 | 主要能力 |
+| --- | --- | --- |
+| 认证与用户 | `/api/auth`、`/api/users` | 登录、当前用户、用户管理 |
+| 对话与会话 | `/api/ops`、`/api/chat` | 同步/流式问答、会话列表、历史消息 |
+| 服务与指标 | `/api/services`、`/api/services/{serviceName}/metrics`、`/api/metrics/samples` | 服务登记、健康检查、指标历史 |
+| 巡检与诊断任务 | `/api/inspections`、`/api/agent-tasks` | 即时巡检、持久化巡检/诊断、任务详情与最近任务 |
+| 诊断记录 | `/api/diagnoses` | 结构化诊断、快照诊断、追问 |
+| 故障快照 | `/api/snapshots` | 快照查询与留存 |
+| 告警规则 | `/api/alerts/rules` | 规则与升级级别配置 |
+| 告警事件 | `/api/alerts/events` | 事件、认领/确认/恢复/静默/批量操作/汇总/已读 |
+| 维护窗口 | `/api/maintenance/windows` | 窗口 CRUD |
+| 值班 | `/api/oncall/members` | 值班成员配置 |
+| 通知 | `/api/notifications/channels`、`/api/notifications/records` | 渠道配置、测试发送、发送记录 |
+| 知识文档 | `/api/knowledge/documents` | 上传、在线创建、审核、发布、索引状态、重建 |
+| 知识案例 | `/api/knowledge/cases` | 案例生成、确认、修订、废弃 |
+| 检索与质量 | `/api/knowledge/retrieval`、`/api/knowledge/quality`、`/api/knowledge/stats` | 检索测试、质量检查、冲突解决、统计覆盖度 |
+| 命中与版本 | `/api/knowledge/documents/{docId}/hits`、`/api/knowledge/documents/{docId}/versions` | 命中日志、版本列表与回滚 |
+| RBAC | `/api/tenants`、`/api/depts`、`/api/roles` | 租户、部门、角色与权限点 |
+| 审计 | `/api/audit` | 操作日志查询 |
+
+## 测试与质量
+
+本次文档整理未运行测试，因此不填写历史用例数量或覆盖率结论。开发或提交前请在仓库根目录执行：
+
+```powershell
+# 后端单元/集成测试
+.\mvnw.cmd clean test
+
+# 如需真实 MySQL/ES 集成测试，先启动依赖并注入对应环境变量
+.\mvnw.cmd "-Dstorage.live-test=true" test
 ```
 
-## 🧪 测试
+重点验证：权限数据范围、知识删除后不可见、ES 故障重试、工具超时/部分失败、诊断证据不足、告警静默/维护窗口、任务旧令牌隔离。真实模型、邮件/Webhook 与外部精排结果需在测试环境单独验收。
 
-```bash
-mvn test
-```
+## 路线图与边界
 
-- 全量 **776 个用例**，0 失败 0 错误
-- JaCoCo 覆盖率报告：`target/site/jacoco/index.html`
-- GitHub Actions：push / PR 自动跑 CI，上传 surefire 与覆盖率报告
+- 现状评估：[`docs/plan/current-status.md`](docs/plan/current-status.md)
+- 后续路线：[`docs/plan/roadmap.md`](docs/plan/roadmap.md)
+- 待复核问题：[`docs/plan/open-issues.md`](docs/plan/open-issues.md)
 
-## 🗺 Roadmap
+**当前不支持也不应演示为已实现**：自由 Shell、任意 URL 探测、凭据写入、自动重启/部署/回滚、审批工作流、多 Agent 并行变更、MCP 工具生态接入、生产级无人值守运维。
 
-| 阶段 | 内容 | 状态 |
-| :--- | :--- | :--- |
-| P1 | RAG + Tool Calling 融合链路 | ✅ |
-| P2 | 多轮对话 + 服务注册中心 + 健康检查 | ✅ |
-| P3 | 流式输出 + 混合检索 + Reranker + Swagger | ✅ |
-| P4 | 安全合规（JWT + RBAC + 审计 + 限流 + 脱敏） | ✅ |
-| P5 | 知识库管理 + 告警中心 + 诊断溯源 + 维护窗口/值班 | ✅ |
-| P6 | 桌面化（Tauri） | 📋 规划中 |
-| P7 | 打包分发（jpackage + Inno Setup） | 📋 规划中 |
+## 许可
 
-## 📄 许可
-
-MIT License
-
----
-
-**注意**：本项目为学习实践项目，代码仅供参考。生产使用前请补充完整的安全措施。
+仓库内 [`docs/licenses/`](docs/licenses/) 保留第三方依赖许可说明；本项目默认开源许可以仓库根目录 `LICENSE` 为准，如未提供则视为未指定。

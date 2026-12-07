@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>告警诊断闭环链路</title><style>
+:root{--bg:#f4f8ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--text:#17233a;--muted:#64748b;--ok:#0e9f6e;--warn:#b45309;--danger:#dc2626}*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif}.wrap{max-width:1280px;margin:0 auto}h1{font-size:25px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 24px}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 5px 16px rgba(30,64,175,.07)}.node h3{font-size:14px;margin:0 0 8px;color:var(--head)}.node p{font-size:12px;color:var(--muted);margin:0}.arrow{text-align:center;color:var(--head);font-size:22px;margin:10px 0}.lane{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.note{margin-top:22px;border-left:4px solid var(--warn);background:#fffbeb;padding:13px 15px;border-radius:10px;font-size:13px}.bad{border-top:3px solid var(--danger)}.good{border-top:3px solid var(--ok)}.warn{border-top:3px solid var(--warn)}@media(max-width:1000px){.grid,.lane{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.grid,.lane{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>告警诊断闭环链路</h1><p class="sub">对应后端 `alert`、`metrics`、`snapshot`、`diagnosis`、`notification`、`maintenance`、`oncall`；前端告警事件、详情、规则、值班与渠道页面。</p>
+<section class="grid">
+<div class="node"><h3>1. 指标采样</h3><p>服务指标按周期采样落库；保留窗口由配置控制，过期数据按定时任务清理。</p></div>
+<div class="node"><h3>2. 规则评估</h3><p>定时读取告警规则与阈值；按服务、指标、比较方式和持续条件判定候选事件。</p></div>
+<div class="node"><h3>3. 静默与窗口</h3><p>检查人工静默、维护窗口、重复事件与升级级别，避免无效重复通知。</p></div>
+<div class="node"><h3>4. 事件落库</h3><p>生成告警事件、级别、首次/最近触发时间、关联服务与快照引用；记录未读状态。</p></div>
+<div class="node"><h3>5. 故障快照</h3><p>保存触发时的指标、服务状态与上下文证据，供诊断和详情回看。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="lane">
+<div class="node warn"><h3>6. 结构化诊断</h3><p>基于快照和只读工具生成诊断记录；可追问补充证据。结论区分异常、未发现异常与证据不足。</p></div>
+<div class="node"><h3>7. 通知与升级</h3><p>按渠道配置发送邮件/Webhook；记录发送结果、重试与失败；超时未确认按升级级别转交值班。</p></div>
+<div class="node good"><h3>8. 人工处置</h3><p>运维人员认领、确认、恢复或静默；操作写入审计；事件状态流转保留历史。</p></div>
+</section>
+<div class="note">边界：诊断和通知是辅助闭环；当前不会自动重启、发布、回滚或修改目标服务。自动部署/回滚、独立验证器和观察窗属于后续规划。</div>
+</div></body></html>

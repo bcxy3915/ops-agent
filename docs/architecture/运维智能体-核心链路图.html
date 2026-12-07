@@ -1,0 +1,1455 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运维智能体 · 核心功能链路图</title>
+  <style>
+    :root {
+      --bg: #EDF3FE;
+      --bg-2: #F7FAFF;
+      --panel-bg: #FFFFFF;
+      --panel-border: #C7DCF7;
+      --panel-head: #1D4ED8;
+      --panel-tint: #F4F8FF;
+      --card-bg: #FFFFFF;
+      --card-border: #C9DCF7;
+      --card-border-strong: #9CC2F0;
+      --title: #16233A;
+      --sub: #64748B;
+      --arrow: #3B82F6;
+      --tab-a: #1E3A8A;
+      --tab-b: #2563EB;
+      --dark: #0E1A30;
+      --dark-2: #16233F;
+      --green: #0E9F6E;
+      --amber: #B45309;
+      --danger: #DC2626;
+      --radius-lg: 14px;
+      --radius: 10px;
+      --radius-sm: 7px;
+      --shadow: 0 1px 2px rgba(30, 64, 175, .06), 0 6px 18px rgba(30, 64, 175, .06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background:
+        radial-gradient(1200px 500px at 12% -10%, #E3EDFF 0%, rgba(227, 237, 255, 0) 60%),
+        linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
+      color: var(--title);
+      font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      padding: 26px 22px 40px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .poster {
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    /* ---------- 页头 ---------- */
+    .poster-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px 16px;
+      margin-bottom: 18px;
+    }
+
+    .poster-head h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: .3px;
+      color: #0F2A5C;
+    }
+
+    .poster-head .head-sub {
+      color: var(--sub);
+      font-size: 13px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--sub);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend i {
+      display: inline-block;
+      width: 26px;
+      height: 0;
+      border-top: 2px solid var(--arrow);
+      border-radius: 2px;
+    }
+
+    .legend i.dash {
+      border-top: 2px dashed var(--danger);
+    }
+
+    /* ---------- 接入层行 ---------- */
+    .access-row {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .layer-tab {
+      flex: 0 0 auto;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: .38em;
+      padding: 16px 12px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(160deg, var(--tab-a) 0%, var(--tab-b) 100%);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, .28);
+    }
+
+    .access-cards {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+    }
+
+    /* ---------- 卡片 ---------- */
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 13px;
+      background: var(--card-bg);
+      border: 1.4px solid var(--card-border);
+      border-radius: var(--radius);
+      min-width: 0;
+      position: relative;
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+
+    .card:hover {
+      border-color: var(--card-border-strong);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, .12);
+      transform: translateY(-1px);
+    }
+
+    .card-icon {
+      flex: 0 0 auto;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #EAF2FF;
+      color: var(--panel-head);
+    }
+
+    .card-icon svg {
+      width: 17px;
+      height: 17px;
+      display: block;
+    }
+
+    .card-text {
+      min-width: 0;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--title);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-sub {
+      font-size: 11.5px;
+      color: var(--sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card.is-accent {
+      border-color: #F3C98B;
+      background: #FFFBF3;
+    }
+
+    .card.is-accent .card-icon {
+      background: #FDEFD8;
+      color: var(--amber);
+    }
+
+    .card.is-final {
+      border-color: #A7E3C8;
+      background: #F3FCF8;
+    }
+
+    .card.is-final .card-icon {
+      background: #DCF5EA;
+      color: var(--green);
+    }
+
+    /* ---------- 箭头 ---------- */
+    .arw {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 12px;
+      color: var(--arrow);
+      display: flex;
+      align-items: center;
+    }
+
+    .arw svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 链路内连接线由卡片自身绘制，避免换行时出现孤立箭头 */
+    .chain-flow {
+      gap: 0;
+      row-gap: 10px;
+    }
+
+    .chain-flow > .arw {
+      display: none;
+    }
+
+    .chain-flow > .card,
+    .chain-flow > .par-group {
+      margin-right: 24px;
+    }
+
+    .chain-flow > .card:last-child,
+    .chain-flow > .par-group:last-child {
+      margin-right: 0;
+    }
+
+    .chain-flow > .card:not(:last-child)::after,
+    .chain-flow > .par-group:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: -20px;
+      width: 16px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--arrow);
+      transform: translateY(-1px);
+    }
+
+    .chain-flow > .card:not(:last-child)::before,
+    .chain-flow > .par-group:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: -9px;
+      width: 0;
+      height: 0;
+      border-left: 7px solid var(--arrow);
+      border-top: 4.5px solid transparent;
+      border-bottom: 4.5px solid transparent;
+      transform: translateY(-50%);
+    }
+
+    /* ---------- 主体网格 ---------- */
+    .body-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 306px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 16px 18px 18px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-head::before {
+      content: "";
+      width: 4px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, var(--tab-b), var(--tab-a));
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 16px;
+      color: var(--panel-head);
+      letter-spacing: .2px;
+    }
+
+    .panel-head .panel-note {
+      font-size: 12px;
+      color: var(--sub);
+      margin-left: auto;
+    }
+
+    /* ---------- 链路 ---------- */
+    .chain {
+      border: 1.4px solid #DDE9FB;
+      border-radius: var(--radius);
+      background: var(--panel-tint);
+      padding: 12px 14px 14px;
+      margin-bottom: 14px;
+    }
+
+    .chain:last-child {
+      margin-bottom: 0;
+    }
+
+    .chain-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .chain-no {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      color: #fff;
+      background: linear-gradient(140deg, var(--tab-b), var(--tab-a));
+      border-radius: 6px;
+      padding: 2px 8px;
+    }
+
+    .chain-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: #14315F;
+    }
+
+    .chain-tag {
+      font-size: 11px;
+      color: #2E5BA8;
+      background: #E4EEFF;
+      border: 1px solid #C7DCF7;
+      border-radius: 20px;
+      padding: 2px 10px;
+    }
+
+    .chain-flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chain-flow > .card {
+      flex: 1 1 200px;
+      min-width: 190px;
+      max-width: 320px;
+    }
+
+    /* 并行组 */
+    .par-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      padding: 6px 8px;
+      border: 1.4px dashed #A9C8EE;
+      border-radius: var(--radius-sm);
+      background: #FBFDFF;
+      flex: 1 1 auto;
+      max-width: 300px;
+    }
+
+    .par-group .card {
+      max-width: none;
+      padding: 8px 11px;
+    }
+
+    .par-badge {
+      position: absolute;
+      top: -9px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--green);
+      border-radius: 20px;
+      padding: 1px 8px;
+      letter-spacing: .04em;
+    }
+
+    /* 分支说明 */
+    .branch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 11px;
+      padding-top: 10px;
+      border-top: 1px dashed #CFE0F6;
+    }
+
+    .branch {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: #8A3A3A;
+      background: #FFF5F5;
+      border: 1px dashed #F0B4B4;
+      border-radius: 20px;
+      padding: 3px 11px;
+    }
+
+    .branch svg {
+      width: 13px;
+      height: 13px;
+      color: var(--danger);
+      flex: 0 0 auto;
+    }
+
+    .shared-base {
+      margin-top: 4px;
+      padding: 11px 14px;
+      border: 1.4px dashed #A9C8EE;
+      border-radius: var(--radius);
+      background: #F7FBFF;
+      font-size: 12px;
+      color: #33507F;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.6;
+    }
+
+    .shared-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(140deg, var(--tab-b), var(--tab-a));
+      border-radius: 6px;
+      padding: 2px 9px;
+      letter-spacing: .04em;
+      flex: 0 0 auto;
+    }
+
+    /* ---------- 支撑组件 ---------- */
+    .side-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .side-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1.4px solid #D5E5FB;
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 100%);
+    }
+
+    .side-item .card-icon {
+      background: #E7F0FF;
+    }
+
+    .side-item .card-title {
+      font-size: 12.5px;
+    }
+
+    .side-item .card-sub {
+      font-size: 11px;
+    }
+
+    /* ---------- 底部基础设施 ---------- */
+    .infra-bar {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .layer-tab.dark {
+      background: linear-gradient(160deg, var(--dark) 0%, var(--dark-2) 100%);
+      box-shadow: 0 8px 20px rgba(14, 26, 48, .3);
+    }
+
+    .infra-items {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 6px;
+      padding: 12px 16px;
+      background: linear-gradient(140deg, var(--dark) 0%, var(--dark-2) 100%);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 24px rgba(14, 26, 48, .26);
+    }
+
+    .infra-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #E6EEFB;
+      font-size: 12.5px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .06);
+      border: 1px solid rgba(255, 255, 255, .1);
+    }
+
+    .infra-item svg {
+      width: 15px;
+      height: 15px;
+      color: #7FB0F5;
+      flex: 0 0 auto;
+    }
+
+    .infra-sep {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, .16);
+    }
+
+    /* ---------- 响应式 ---------- */
+    @media (max-width: 1080px) {
+      .body-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 18px 12px 30px;
+      }
+
+      .layer-tab {
+        writing-mode: horizontal-tb;
+        letter-spacing: .18em;
+        padding: 8px 14px;
+        border-radius: var(--radius);
+      }
+
+      .access-row,
+      .infra-bar {
+        flex-direction: column;
+      }
+
+      .legend {
+        margin-left: 0;
+      }
+
+      .card-title,
+      .card-sub {
+        white-space: normal;
+      }
+
+      .chain-flow > .card {
+        max-width: none;
+        min-width: 0;
+        flex: 1 1 100%;
+      }
+
+      .chain-flow > .card,
+      .chain-flow > .par-group {
+        margin-right: 0;
+      }
+
+      .chain-flow > .card::before,
+      .chain-flow > .card::after,
+      .chain-flow > .par-group::before,
+      .chain-flow > .par-group::after {
+        display: none;
+      }
+
+      .arw {
+        width: 100%;
+        height: 14px;
+        transform: rotate(90deg);
+      }
+    }
+
+    /* ---------- 打印 ---------- */
+    @media print {
+      @page {
+        size: A3 landscape;
+        margin: 10mm;
+      }
+
+      body {
+        background: #fff;
+        padding: 0;
+        font-size: 11px;
+      }
+
+      .card:hover {
+        transform: none;
+        box-shadow: none;
+      }
+
+      .chain,
+      .panel,
+      .access-cards,
+      .infra-items {
+        break-inside: avoid;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="poster">
+    <header class="poster-head">
+      <h1>运维智能体 · 核心功能链路</h1>
+      <span class="head-sub">Ops Agent · 从提问到回答，从告警到沉淀</span>
+      <div class="legend">
+        <span><i></i>主链路</span>
+        <span><i class="dash"></i>分支 / 异常路径</span>
+      </div>
+    </header>
+
+    <!-- ============ 接入层 ============ -->
+    <div class="access-row">
+      <div class="layer-tab">接入层</div>
+      <div class="access-cards">
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 18v3"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">多端接入</div>
+            <div class="card-sub">对话工作台 · 管理控制台</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path>
+            <path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2 4 5v6c0 5 3.4 9.2 8 11 4.6-1.8 8-6 8-11V5l-8-3Z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">鉴权与路由</div>
+            <div class="card-sub">JWT · ADMIN / OPERATOR / VIEWER</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path>
+            <path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">限流阀门</div>
+            <div class="card-sub">Bucket4j · 按用户 / IP 令牌桶</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path>
+            <path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12h4l3-8 4 16 3-8h4"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">SSE 流式通道</div>
+            <div class="card-sub">/api/ops/ask/stream</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 主体 ============ -->
+    <div class="body-grid">
+      <!-- 核心功能链路 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>核心功能链路</h2>
+          <span class="panel-note">三条主链路 · 自动驱动 + 人工闭环</span>
+        </div>
+
+        <!-- 链路一 -->
+        <div class="chain">
+          <div class="chain-head">
+            <span class="chain-no">01</span>
+            <span class="chain-name">智能问答链路</span>
+            <span class="chain-tag">RAG 混合检索 + 工具调用</span>
+          </div>
+
+          <div class="chain-flow">
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">用户提问</div>
+                <div class="card-sub">对话工作台输入框</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a4 4 0 0 1 4 4v1a4 4 0 0 1 0 8 4 4 0 0 1-8 0 4 4 0 0 1 0-8V7a4 4 0 0 1 4-4Z"></path>
+                  <path d="M12 3v18"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">会话记忆加载</div>
+                <div class="card-sub">ChatMemory · conversationId</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <path d="m20 20-3.5-3.5"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">混合检索</div>
+                <div class="card-sub">HybridRetriever · Top-K</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 6h16M4 12h10M4 18h7"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">上下文组装</div>
+                <div class="card-sub">提示词 + 记忆 + 知识 + 工具</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-accent">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">LLM 生成</div>
+                <div class="card-sub">DeepSeek · 可触发工具调用</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12h4l3-8 4 16 3-8h4"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">SSE 增量推送</div>
+                <div class="card-sub">token 流式下发</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-final">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 12l2 2 4-4"></path>
+                  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">引用溯源 + 落库</div>
+                <div class="card-sub">会话 / 消息表 · 命中流水</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 检索子管线 -->
+          <div class="chain-flow" style="margin-top:10px">
+            <div class="par-group" style="max-width:none">
+              <span class="par-badge">检索子管线</span>
+              <div class="chain-flow">
+                <div class="par-group" style="max-width:280px">
+                  <span class="par-badge">并行召回</span>
+                  <div class="card">
+                    <div class="card-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <circle cx="12" cy="12" r="9"></circle>
+                      </svg>
+                    </div>
+                    <div class="card-text">
+                      <div class="card-title">向量召回</div>
+                      <div class="card-sub">pgvector · text-embedding-v3</div>
+                    </div>
+                  </div>
+                  <div class="card">
+                    <div class="card-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6h16M4 12h10M4 18h7"></path>
+                      </svg>
+                    </div>
+                    <div class="card-text">
+                      <div class="card-title">BM25 召回</div>
+                      <div class="card-sub">中文分词 · Top-20</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="arw" aria-hidden="true">
+                  <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 6h20"></path>
+                    <path d="M16 1.5 21 6l-5 4.5"></path>
+                  </svg>
+                </div>
+                <div class="card">
+                  <div class="card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 7h7l2 3h7"></path>
+                      <path d="M4 7v10h16V10"></path>
+                    </svg>
+                  </div>
+                  <div class="card-text">
+                    <div class="card-title">RRF 融合</div>
+                    <div class="card-sub">RrfFuser · 两路结果合并</div>
+                  </div>
+                </div>
+                <div class="arw" aria-hidden="true">
+                  <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 6h20"></path>
+                    <path d="M16 1.5 21 6l-5 4.5"></path>
+                  </svg>
+                </div>
+                <div class="card">
+                  <div class="card-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 18V9M10 18V5M16 18v-6M22 18H2"></path>
+                    </svg>
+                  </div>
+                  <div class="card-text">
+                    <div class="card-title">Rerank 重排</div>
+                    <div class="card-sub">gte-rerank-v2（可开关）</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="branch-row">
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              知识库无命中 → 降级为通用回答，仍保留工具调用
+            </span>
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              模型判断需要实时数据 → 调用指标 / 健康检查工具
+            </span>
+          </div>
+        </div>
+
+        <!-- 链路二 -->
+        <div class="chain">
+          <div class="chain-head">
+            <span class="chain-no">02</span>
+            <span class="chain-name">告警闭环链路</span>
+            <span class="chain-tag">定时驱动 · 自动诊断到人工沉淀</span>
+          </div>
+
+          <div class="chain-flow">
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 18V9M10 18V5M16 18v-6M22 18H2"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">指标采样</div>
+                <div class="card-sub">MetricSampler · 定时拉取</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">规则评估</div>
+                <div class="card-sub">AlertEvaluator · 每 30s</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3 4 5.5v6c0 4.6 3.3 8.5 8 10 4.7-1.5 8-5.4 8-10v-6L12 3Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">维护窗口判断</div>
+                <div class="card-sub">MaintenanceWindowService</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-accent">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"></path>
+                  <path d="M10.5 20a1.8 1.8 0 0 0 3 0"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">告警事件 + 节流</div>
+                <div class="card-sub">AlertThrottleService</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="6" width="18" height="14" rx="2"></rect>
+                  <circle cx="12" cy="13" r="3.5"></circle>
+                  <path d="M8 6 9.5 3.5h5L16 6"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">故障快照</div>
+                <div class="card-sub">FailureSnapshotService</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-accent">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 4v7a5 5 0 0 0 5 5h2"></path>
+                  <circle cx="17" cy="16" r="4"></circle>
+                  <path d="M17 14v2l1.5 1"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">AI 智能诊断</div>
+                <div class="card-sub">根因 · 证据 · 处置建议</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 4 3 11l6 2 2 6 10-15Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">通知分发</div>
+                <div class="card-sub">邮件 / 飞书 / Webhook</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5"></path>
+                  <path d="M6 11l6-6 6 6"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">升级与值班</div>
+                <div class="card-sub">L1→备值班 · L2→ADMIN</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">认领与处置</div>
+                <div class="card-sub">状态机四态 · 认领 / 已读 / 恢复</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-final">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"></path>
+                  <path d="M9 8h6M9 12h4"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">案例沉淀</div>
+                <div class="card-sub">KnowledgeCaseService · 人工确认后入库</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="branch-row">
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              命中维护窗口 → 静默落库，不通知、不升级
+            </span>
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              通知发送失败 → 进入重试队列
+            </span>
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              告警长时间未确认 → 按升级策略逐级上报
+            </span>
+          </div>
+        </div>
+
+        <!-- 链路三 -->
+        <div class="chain">
+          <div class="chain-head">
+            <span class="chain-no">03</span>
+            <span class="chain-name">知识沉淀与反哺链路</span>
+            <span class="chain-tag">案例入库 → 反哺检索</span>
+          </div>
+
+          <div class="chain-flow">
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"></path>
+                  <path d="M9 8h6M9 12h4"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">案例产生</div>
+                <div class="card-sub">PENDING · 待人工审核</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">人工审核修正</div>
+                <div class="card-sub">根因 / 处置可编辑</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-accent">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 12l2 2 4-4"></path>
+                  <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">确认沉淀</div>
+                <div class="card-sub">PENDING → CONFIRMED</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 6h16M4 12h10M4 18h7"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">Token 分块</div>
+                <div class="card-sub">切分为可检索知识块</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+                  <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">向量化入库</div>
+                <div class="card-sub">source = case:{id}</div>
+              </div>
+            </div>
+            <div class="arw" aria-hidden="true">
+              <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 6h20"></path>
+                <path d="M16 1.5 21 6l-5 4.5"></path>
+              </svg>
+            </div>
+            <div class="card is-final">
+              <div class="card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <path d="m20 20-3.5-3.5"></path>
+                </svg>
+              </div>
+              <div class="card-text">
+                <div class="card-title">反哺检索</div>
+                <div class="card-sub">被引用后 citedCount + 1</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="branch-row">
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              审核驳回 → 不入库，仅保留诊断记录
+            </span>
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              诊断无知识参考 → 记入知识缺口
+            </span>
+            <span class="branch">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              知识库文档（Markdown / PDF）走同一分块与向量化管线
+            </span>
+          </div>
+        </div>
+
+        <div class="shared-base">
+          <span class="shared-label">共享底座</span>
+          <span>三条链路共用：HybridRetriever 混合检索管线 · 知识库存储（document / chunk / case / vector_store）· 通知中心 · 用户与权限 · 审计与限流</span>
+        </div>
+      </section>
+
+      <!-- 支撑组件 -->
+      <aside class="panel">
+        <div class="panel-head">
+          <h2>支撑组件</h2>
+        </div>
+        <div class="side-list">
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">LLM 服务网关</div>
+              <div class="card-sub">DeepSeek · Spring AI ChatClient</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+                <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">向量存储</div>
+              <div class="card-sub">PostgreSQL + pgvector · HNSW</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 4 3 11l6 2 2 6 10-15Z"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">通知渠道</div>
+              <div class="card-sub">邮件 / 飞书 / 通用 Webhook</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 7v5l3.5 2"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">任务调度</div>
+              <div class="card-sub">@Scheduled · 采样 / 评估 / 升级 / 清理</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h16v12H4z"></path>
+                <path d="M8 7V4h8v3"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">本地缓存</div>
+              <div class="card-sub">Caffeine · 限流桶 / 指标快照</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"></path>
+                <path d="M9 8h6M9 12h4"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">知识库存储</div>
+              <div class="card-sub">文档 / 案例 / 版本 / 命中日志</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">值班与用户</div>
+              <div class="card-sub">OncallMember · OpsUser · RBAC</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ============ 基础设施 ============ -->
+    <footer class="infra-bar">
+      <div class="layer-tab dark">基础设施</div>
+      <div class="infra-items">
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+            <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+          </svg>
+          PostgreSQL 16 + pgvector
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v18M3 12h18"></path>
+          </svg>
+          定时任务调度
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 12l2 2 4-4"></path>
+            <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"></path>
+          </svg>
+          审计日志 @AuditLog
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"></path>
+          </svg>
+          接口限流 Bucket4j
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 4 5.5v6c0 4.6 3.3 8.5 8 10 4.7-1.5 8-5.4 8-10v-6L12 3Z"></path>
+          </svg>
+          第三方容错 · 超时 / 重试 / 熔断
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="10" width="16" height="10" rx="2"></rect>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+          </svg>
+          敏感数据脱敏 · AES-GCM 加密
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12h4l3-8 4 16 3-8h4"></path>
+          </svg>
+          Actuator 健康与指标端点
+        </span>
+      </div>
+    </footer>
+  </main>
+</body>
+
+</html>

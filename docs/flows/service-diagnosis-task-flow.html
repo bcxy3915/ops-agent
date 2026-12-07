@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>服务诊断任务链路</title><style>
+:root{--bg:#f4f8ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--text:#17233a;--muted:#64748b;--warn:#b45309;--ok:#0e9f6e}*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif}.wrap{max-width:1280px;margin:0 auto}h1{font-size:25px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 24px}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 5px 16px rgba(30,64,175,.07)}.node h3{font-size:14px;margin:0 0 8px;color:var(--head)}.node p{font-size:12px;color:var(--muted);margin:0}.arrow{text-align:center;color:var(--head);font-size:22px;margin:10px 0}.lane{display:grid;grid-template-columns:1fr 1fr;gap:14px}.note{margin-top:22px;border-left:4px solid var(--warn);background:#fffbeb;padding:13px 15px;border-radius:10px;font-size:13px}.ok{border-top:3px solid var(--ok)}@media(max-width:1000px){.grid,.lane{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.grid,.lane{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>服务诊断任务链路</h1><p class="sub">对应后端 `automation`、`inspection`、`tools`；前端服务管理、诊断抽屉与 `agent-tasks.js`。</p>
+<section class="grid">
+<div class="node"><h3>1. 服务入口</h3><p>用户在服务列表选择已登记服务；前端调用最近任务摘要，展示历史巡检/诊断记录。</p></div>
+<div class="node"><h3>2. 权限与限流</h3><p>后端要求 `service:read` 与 `diagnosis:trigger`；按用户维度限流并写入审计。</p></div>
+<div class="node"><h3>3. 任务创建</h3><p>创建持久化任务事实：任务类型、目标服务、发起人与租户快照；状态为运行中。</p></div>
+<div class="node"><h3>4. 有界取证</h3><p>诊断循环按最大轮次和时间预算调用只读工具：健康、指标目录/窗口、绑定日志、业务探针等。</p></div>
+<div class="node"><h3>5. 步骤与证据</h3><p>每步记录状态、错误码、开始/完成时间；证据保存结构化脱敏 JSON，不存凭据。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="lane">
+<div class="node"><h3>6. 结论落库</h3><p>任务结束为成功、失败或需人工处理；观察结论区分健康、异常与证据不足。报告和证据可按任务 ID 回看。</p></div>
+<div class="node ok"><h3>7. 前端回看</h3><p>详情接口校验可见范围后返回任务、步骤和证据；前端展示时间线、证据缺口与失败原因，不重新运行任务。</p></div>
+</section>
+<div class="note">当前边界：这是同步等待的只读任务链路；原型中的实时步骤推送、中途取消、崩溃后断点恢复、任务后台长期运行和自动修复尚未形成完整闭环，列入后续计划。</div>
+</div></body></html>

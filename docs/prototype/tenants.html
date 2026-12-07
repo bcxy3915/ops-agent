@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>租户管理 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page-id="tenants">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>租户管理 <span class="page-sub">平台唯一入口 · 企业开通 / 停用 / 审核模式</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">平台控制台</span>
+        <button class="btn btn-primary btn-sm" onclick="openModal('tenantModal')">＋ 开通租户</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="k">租户总数</div><div class="v">12 <small>家</small></div></div>
+          <div class="stat-card"><div class="k">活跃租户</div><div class="v" style="color:var(--success)">11 <small>家</small></div></div>
+          <div class="stat-card"><div class="k">本月新增</div><div class="v">2 <small>家</small></div></div>
+          <div class="stat-card"><div class="k">已停用</div><div class="v" style="color:var(--text-muted)">1 <small>家</small></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">租户列表</div>
+            <div style="display:flex;gap:8px">
+              <input class="input" placeholder="搜索企业名称 / 编码" style="width:220px">
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table">
+              <thead>
+                <tr><th>企业</th><th>编码</th><th>状态</th><th>审核模式</th><th>部门</th><th>用户</th><th>创建时间</th><th style="text-align:right">操作</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>星海科技</b><div class="muted" style="font-size:12px">xinghai.com</div></td>
+                  <td class="mono">XH</td>
+                  <td><span class="tag tag-success">ACTIVE</span></td>
+                  <td><span class="tag tag-primary">部门 + 企业</span></td>
+                  <td>6</td><td>48</td><td class="muted">2026-09-01</td>
+                  <td style="text-align:right"><span class="btn-text">配置</span><span class="btn-text" style="color:var(--danger)">停用</span></td>
+                </tr>
+                <tr>
+                  <td><b>云帆物流</b><div class="muted" style="font-size:12px">yunfan.com</div></td>
+                  <td class="mono">YF</td>
+                  <td><span class="tag tag-success">ACTIVE</span></td>
+                  <td><span class="tag tag-info">仅部门</span></td>
+                  <td>3</td><td>21</td><td class="muted">2026-09-18</td>
+                  <td style="text-align:right"><span class="btn-text">配置</span><span class="btn-text" style="color:var(--danger)">停用</span></td>
+                </tr>
+                <tr>
+                  <td><b>北辰制造</b><div class="muted" style="font-size:12px">beichen.com</div></td>
+                  <td class="mono">BC</td>
+                  <td><span class="tag tag-success">ACTIVE</span></td>
+                  <td><span class="tag tag-primary">部门 + 企业</span></td>
+                  <td>9</td><td>76</td><td class="muted">2026-08-12</td>
+                  <td style="text-align:right"><span class="btn-text">配置</span><span class="btn-text" style="color:var(--danger)">停用</span></td>
+                </tr>
+                <tr>
+                  <td><b>远山能源</b><div class="muted" style="font-size:12px">yuanshan.com</div></td>
+                  <td class="mono">YS</td>
+                  <td><span class="tag tag-warning">SUSPENDED</span></td>
+                  <td><span class="tag tag-info">仅部门</span></td>
+                  <td>2</td><td>8</td><td class="muted">2026-07-30</td>
+                  <td style="text-align:right"><span class="btn-text">配置</span><span class="btn-text">启用</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="alert alert-info" style="margin-top:16px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>审核模式决定知识发布链路：<b>仅部门</b> = 部门管理员通过即发布；<b>部门 + 企业</b> = 部门通过后再由企业管理员审核。平台管理员默认不参与内容审核。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+
+<div class="modal-mask" id="tenantModalMask" onclick="closeModal('tenantModal')"></div>
+<div class="modal" id="tenantModal">
+  <div class="modal-hd"><h3>开通租户</h3><button class="btn btn-sm" data-close="tenantModal">关闭</button></div>
+  <div class="modal-bd">
+    <div class="form-row"><label>企业名称</label><input class="input" placeholder="如：星海科技"></div>
+    <div class="form-row"><label>企业编码</label><input class="input" placeholder="如：XH（全局唯一）"></div>
+    <div class="form-row"><label>审核模式</label>
+      <select class="select">
+        <option>仅部门审核（DEPT_ONLY）</option>
+        <option selected>部门 + 企业管理员（DEPT_AND_TENANT）</option>
+        <option>免审核（NONE，不推荐）</option>
+      </select>
+    </div>
+    <div class="form-row"><label>四眼原则</label>
+      <div class="checks"><label><input type="checkbox" checked> 审核人不能是上传人</label></div>
+    </div>
+  </div>
+  <div class="modal-ft">
+    <button class="btn" data-close="tenantModal">取消</button>
+    <button class="btn btn-primary" onclick="closeModal('tenantModal');toast('原型示意：租户已开通')">确认开通</button>
+  </div>
+</div>
+
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='tenants';</script>
+<script src="app.js"></script>
+</body>
+</html>

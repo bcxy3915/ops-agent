@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知识入库与审核链路</title><style>
+:root{--bg:#f4f8ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--text:#17233a;--muted:#64748b;--warn:#b45309}*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif}.wrap{max-width:1280px;margin:0 auto}h1{font-size:25px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 24px}.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:15px;box-shadow:0 5px 16px rgba(30,64,175,.07)}.node h3{font-size:13px;margin:0 0 7px;color:var(--head)}.node p{font-size:12px;color:var(--muted);margin:0}.arrow{text-align:center;color:var(--head);font-size:22px;margin:10px 0}.lane{display:grid;grid-template-columns:1fr 1fr;gap:14px}.note{margin-top:22px;border-left:4px solid var(--warn);background:#fffbeb;padding:13px 15px;border-radius:10px;font-size:13px}@media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}.lane{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>知识入库与审核链路</h1><p class="sub">对应后端 `knowledge`、`retrieval`；前端知识库、上传抽屉、审核工作台、检索测试与案例页面。</p>
+<section class="grid">
+<div class="node"><h3>1. 来源</h3><p>文件上传、在线 Markdown 创建、内置资源加载；大小与字符上限按配置拦截。</p></div>
+<div class="node"><h3>2. 解析</h3><p>按格式抽取正文；Markdown 结构、代码块、表格和标题路径保留。</p></div>
+<div class="node"><h3>3. 切分</h3><p>按 recursive/token/markdown-structural 策略生成分块；保留相邻块重叠与上下文头。</p></div>
+<div class="node"><h3>4. 审核状态</h3><p>提交、部门/企业审核、四眼原则、驳回/发布/下线；审核权限与数据范围由服务端校验。</p></div>
+<div class="node"><h3>5. 异步索引</h3><p>索引任务领取、向量生成、MySQL 分块与投影写入；失败可重试，旧任务令牌不可回写。</p></div>
+<div class="node"><h3>6. ES 投递</h3><p>投影批量写入 ES；删除墓碑与并发覆盖由稳定 ID、行锁和退避重试保护。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="lane">
+<div class="node"><h3>7. 检索可见</h3><p>有效分块投递完成且无待处理任务后，文档进入可检索状态；检索测试展示命中分块、分数与引用。</p></div>
+<div class="node"><h3>8. 质量与沉淀</h3><p>记录命中日志、案例生成/确认/修订/废弃、冲突解决、版本回滚与统计覆盖度；反哺知识维护。</p></div>
+</section>
+<div class="note">边界：ES 不伪装本地事务；MySQL 事务提交后再异步投递 ES。索引失败、部分投递失败和权限延迟都需要在监控与复核中显式暴露。</div>
+</div></body></html>

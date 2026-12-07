@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>服务管理 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page-id="services">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>服务管理 <span class="page-sub" id="svcSub">服务归属部门 · 按部门可见 · 租户内唯一</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <button class="btn btn-primary btn-sm" onclick="toast('原型示意：注册服务')">＋ 注册服务</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="alert alert-info" style="margin-bottom:16px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>服务名在<b>租户内唯一</b>，不同企业可同名；服务归属部门决定告警、诊断、知识的数据范围。上级部门可看下级部门服务。</span>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">服务列表</div>
+            <div style="display:flex;gap:8px">
+              <select class="select" style="width:150px" id="deptFilter"><option>全部部门</option><option selected>运维一部</option><option>运维二部</option></select>
+              <select class="select" style="width:150px" id="tenantFilter" hidden><option>全部租户</option><option>星海科技</option><option>云帆物流</option><option>北辰制造</option></select>
+              <select class="select" style="width:130px"><option>全部环境</option><option>prod</option><option>staging</option></select>
+              <input class="input" placeholder="搜索服务名" style="width:180px">
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table">
+              <thead>
+                <tr><th>服务</th><th id="ownerHeader">归属部门</th><th>环境</th><th>健康状态</th><th>最近检查</th><th>负责人</th><th style="text-align:right">操作</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>todo-service</b><div class="muted" style="font-size:11.5px">http://todo-service:8080</div></td>
+                  <td><span class="cell-dept">运维一部 / 应用运维组</span><span class="cell-tenant" hidden>星海科技</span></td><td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-success">UP</span></td><td class="muted">10:02:11</td><td>张伟</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text tenant-action">编辑</span><span class="btn-text tenant-action">检查</span></td>
+                </tr>
+                <tr>
+                  <td><b>order-service</b><div class="muted" style="font-size:11.5px">http://order-service:8080</div></td>
+                  <td><span class="cell-dept">运维一部 / 应用运维组</span><span class="cell-tenant" hidden>星海科技</span></td><td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-success">UP</span></td><td class="muted">10:02:08</td><td>李娜</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text tenant-action">编辑</span><span class="btn-text tenant-action">检查</span></td>
+                </tr>
+                <tr>
+                  <td><b>payment-gateway</b><div class="muted" style="font-size:11.5px">http://payment-gateway:8080</div></td>
+                  <td><span class="cell-dept">运维一部 / 应用运维组</span><span class="cell-tenant" hidden>星海科技</span></td><td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-danger">DOWN</span></td><td class="muted">10:01:55</td><td>张伟</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text tenant-action">编辑</span><span class="btn-text tenant-action">检查</span></td>
+                </tr>
+                <tr>
+                  <td><b>order-db</b><div class="muted" style="font-size:11.5px">postgres://order-db:5432</div></td>
+                  <td><span class="cell-dept">运维一部 / 基础架构组</span><span class="cell-tenant" hidden>星海科技</span></td><td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-warning">DEGRADED</span></td><td class="muted">10:02:01</td><td>王强</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span><span class="btn-text tenant-action">编辑</span><span class="btn-text tenant-action">检查</span></td>
+                </tr>
+                <tr>
+                  <td><b>kafka-cluster</b><div class="muted" style="font-size:11.5px">kafka://kafka:9092</div></td>
+                  <td><span class="cell-dept">运维二部 / 数据平台组</span><span class="cell-tenant" hidden>星海科技</span></td><td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-success">UP</span></td><td class="muted">10:02:03</td><td>赵敏</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span></td>
+                </tr>
+                <tr class="platform-only-row" data-tenant="云帆物流" style="display:none">
+                  <td><b>yunfan-order-service</b><div class="muted" style="font-size:11.5px">http://yunfan-order:8080</div></td>
+                  <td><span class="cell-dept" hidden>云帆物流 / 运维部</span><span class="cell-tenant">云帆物流</span></td>
+                  <td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-success">UP</span></td><td class="muted">10:02:20</td><td>外部</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span></td>
+                </tr>
+                <tr class="platform-only-row" data-tenant="北辰制造" style="display:none">
+                  <td><b>beichen-mes-service</b><div class="muted" style="font-size:11.5px">http://beichen-mes:8080</div></td>
+                  <td><span class="cell-dept" hidden>北辰制造 / 平台组</span><span class="cell-tenant">北辰制造</span></td>
+                  <td><span class="tag tag-info">prod</span></td>
+                  <td><span class="tag tag-warning">DEGRADED</span></td><td class="muted">10:02:18</td><td>外部</td>
+                  <td style="text-align:right"><span class="btn-text">查看</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card-bd" style="border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center">
+            <span class="muted" style="font-size:12px" id="svcFooterLeft">当前角色：部门管理员 · 可见范围：运维一部 + 子部门</span>
+            <span class="muted" style="font-size:12px" id="svcFooterRight">共 5 条（kafka-cluster 跨部门只读）</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='services';</script>
+<script src="app.js"></script>
+<script>
+  if (currentRole() === 'PLATFORM_ADMIN') {
+    document.getElementById('deptFilter').hidden = true;
+    document.getElementById('tenantFilter').hidden = false;
+    document.getElementById('ownerHeader').textContent = '所属租户';
+    document.getElementById('svcSub').textContent = '服务所属租户 · 跨租户只读 · 租户内唯一';
+    document.querySelectorAll('.cell-dept').forEach(el => el.hidden = true);
+    document.querySelectorAll('.cell-tenant').forEach(el => el.hidden = false);
+    document.querySelectorAll('.platform-only-row').forEach(el => el.style.display = '');
+    document.querySelectorAll('.tenant-action').forEach(el => el.style.display = 'none');
+    document.getElementById('svcFooterLeft').textContent = '当前角色：平台管理员 · 全平台租户';
+    document.getElementById('svcFooterRight').textContent = '共 7 条（按租户查看，不细分部门）';
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>部门树 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .tree .t1 { padding-left: 10px; }
+  .tree .t2 { padding-left: 30px; }
+  .tree .t3 { padding-left: 50px; }
+  .tree .t4 { padding-left: 70px; }
+  .member-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--border-light); font-size:13px; }
+  .member-row:last-child { border-bottom:none; }
+  .avatar-sm { width:28px;height:28px;border-radius:50%;background:var(--primary-light);color:var(--primary);
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex-shrink:0; }
+</style>
+</head>
+<body data-page-id="depts">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>部门树 <span class="page-sub">多级部门 · 上级可看下级全部信息 · 服务归属</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <button class="btn btn-primary btn-sm" onclick="toast('原型示意：新增子部门')">＋ 新增子部门</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="split">
+          <!-- 左：部门树 -->
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title">组织架构</div>
+              <span class="tag tag-info">6 个部门</span>
+            </div>
+            <div class="card-bd tree" style="padding:8px">
+              <div class="tree-node active"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                星海科技（总部） <span class="count">48 人</span>
+              </div>
+              <div class="tree-node t2"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                运维一部 <span class="count">18 人</span>
+              </div>
+              <div class="tree-node t3"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                基础架构组 <span class="count">7 人</span>
+              </div>
+              <div class="tree-node t3"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                应用运维组 <span class="count">11 人</span>
+              </div>
+              <div class="tree-node t2"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                运维二部 <span class="count">14 人</span>
+              </div>
+              <div class="tree-node t3"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                数据平台组 <span class="count">9 人</span>
+              </div>
+              <div class="tree-node t2"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                安全合规部 <span class="count">8 人</span>
+              </div>
+              <div class="tree-node t2"><span class="indent"></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                平台工程部 <span class="count">8 人</span>
+              </div>
+            </div>
+            <div class="card-bd" style="border-top:1px solid var(--border-light);padding:12px 18px">
+              <div class="alert alert-info" style="padding:9px 11px;font-size:12px">
+                上级部门自动可见全部子部门数据；同级部门互不可见。
+              </div>
+            </div>
+          </div>
+
+          <!-- 右：部门详情 -->
+          <div>
+            <div class="card" style="margin-bottom:16px">
+              <div class="card-hd">
+                <div class="card-title">运维一部 <span class="tag tag-primary">DEPT_ADMIN 可管理</span></div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn btn-sm">编辑</button>
+                  <button class="btn btn-sm btn-danger">删除</button>
+                </div>
+              </div>
+              <div class="card-bd">
+                <div class="kv-grid" style="margin-bottom:14px">
+                  <div class="kv"><div class="k">部门负责人</div><div class="v">张伟</div></div>
+                  <div class="kv"><div class="k">成员数</div><div class="v">18</div></div>
+                  <div class="kv"><div class="k">负责服务</div><div class="v">6</div></div>
+                  <div class="kv"><div class="k">路径</div><div class="v mono" style="font-size:12px">/1/2/</div></div>
+                </div>
+                <div class="alert alert-info">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  <span>数据范围：本部门 + 子部门（基础架构组、应用运维组）。知识、告警、诊断均按此范围过滤。</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="split" style="grid-template-columns:1fr 1fr">
+              <div class="card">
+                <div class="card-hd"><div class="card-title">成员（18）</div><a class="btn btn-sm" href="users.html">管理</a></div>
+                <div class="card-bd" style="padding-top:6px">
+                  <div class="member-row"><span class="avatar-sm">张</span><div style="flex:1"><b>张伟</b><div class="muted" style="font-size:11.5px">zhangwei@xinghai.com</div></div><span class="tag tag-primary">部门管理员</span></div>
+                  <div class="member-row"><span class="avatar-sm">李</span><div style="flex:1"><b>李娜</b><div class="muted" style="font-size:11.5px">lina@xinghai.com</div></div><span class="tag tag-teal">运维工程师</span></div>
+                  <div class="member-row"><span class="avatar-sm">王</span><div style="flex:1"><b>王强</b><div class="muted" style="font-size:11.5px">wangqiang@xinghai.com</div></div><span class="tag tag-teal">运维工程师</span></div>
+                  <div class="member-row"><span class="avatar-sm">陈</span><div style="flex:1"><b>陈晨</b><div class="muted" style="font-size:11.5px">chenchen@xinghai.com</div></div><span class="tag tag-info">只读成员</span></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-hd"><div class="card-title">负责服务（6）</div><a class="btn btn-sm" href="services.html">管理</a></div>
+                <div class="card-bd" style="padding-top:6px">
+                  <div class="member-row"><div style="flex:1"><b>todo-service</b><div class="muted" style="font-size:11.5px">prod · 健康</div></div><span class="tag tag-success">UP</span></div>
+                  <div class="member-row"><div style="flex:1"><b>order-service</b><div class="muted" style="font-size:11.5px">prod · 健康</div></div><span class="tag tag-success">UP</span></div>
+                  <div class="member-row"><div style="flex:1"><b>payment-gateway</b><div class="muted" style="font-size:11.5px">prod · 5xx 突增</div></div><span class="tag tag-danger">DOWN</span></div>
+                  <div class="member-row"><div style="flex:1"><b>order-db</b><div class="muted" style="font-size:11.5px">prod · 连接池告警</div></div><span class="tag tag-warning">DEGRADED</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='depts';</script>
+<script src="app.js"></script>
+</body>
+</html>

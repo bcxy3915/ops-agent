@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page-id="admin-home">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>管理后台 <span class="page-sub">平台 · 组织 · 运维 · 知识 · 系统</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <span class="pill">运维一部</span>
+        <a class="btn" href="index.html">返回对话</a>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="admin-hero">
+        <h1 id="heroName">你好，张伟</h1>
+        <div class="hero-sub" id="heroSub">
+          当前演示角色：<b>企业管理员</b>（左侧可切换角色，菜单与操作会随权限变化）。
+          当前有 <b style="color:var(--warning)">2 篇待审核知识</b>、<b style="color:var(--danger)">3 条待处理告警</b>。
+        </div>
+
+        <div class="home-groups">
+          <!-- 平台管理 -->
+          <section id="platformGroup">
+            <div class="home-group-title">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+              平台管理（仅平台管理员）
+            </div>
+            <div class="home-grid">
+              <a class="home-card" href="tenants.html">
+                <div class="home-card-ico hc-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></div>
+                <div><div class="home-card-t">租户管理 <span class="tag tag-primary">平台</span></div><div class="home-card-d">开通 / 停用 / 审核模式 / 配额</div></div>
+              </a>
+            </div>
+          </section>
+
+          <!-- 组织与权限 -->
+          <section id="orgGroup">
+            <div class="home-group-title">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--teal)" stroke-width="2"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 11v2h11v-2M12 13v2"/></svg>
+              组织与权限
+            </div>
+            <div class="home-grid">
+              <a class="home-card" id="deptCard" href="depts.html">
+                <div class="home-card-ico hc-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 11v2h11v-2M12 13v2"/></svg></div>
+                <div><div class="home-card-t">部门树</div><div class="home-card-d">多级部门 · 上级看下级 · 服务归属</div></div>
+              </a>
+              <a class="home-card" id="userCard" href="users.html">
+                <div class="home-card-ico hc-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+                <div><div class="home-card-t">用户管理</div><div class="home-card-d">邮箱 · 部门 · 多角色 · 状态</div></div>
+              </a>
+              <a class="home-card" id="roleCard" href="roles.html">
+                <div class="home-card-ico hc-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12 21 2M16 7l3 3M18 5l3 3"/></svg></div>
+                <div><div class="home-card-t">角色权限</div><div class="home-card-d">平台 / 企业 / 部门角色 · 权限点矩阵</div></div>
+              </a>
+            </div>
+          </section>
+
+          <!-- 监控运维 -->
+          <section>
+            <div class="home-group-title">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--primary)" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              监控运维
+            </div>
+            <div class="home-grid">
+              <a class="home-card" href="services.html">
+                <div class="home-card-ico hc-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></div>
+                <div><div class="home-card-t">服务管理</div><div class="home-card-d">服务注册 · 归属部门 · 健康状态</div></div>
+              </a>
+              <a class="home-card" href="alerts.html">
+                <div class="home-card-ico hc-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+                <div><div class="home-card-t">告警中心 <span class="hc-badge">3</span></div><div class="home-card-d">本部门告警 · 诊断 · 认领 / 恢复</div></div>
+              </a>
+            </div>
+          </section>
+
+          <!-- 知识库 -->
+          <section>
+            <div class="home-group-title">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--teal)" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              知识库
+            </div>
+            <div class="home-grid">
+              <a class="home-card" href="knowledge.html">
+                <div class="home-card-ico hc-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+                <div><div class="home-card-t">知识库</div><div class="home-card-d">公共 / 本企业 / 本部门 / 我的</div></div>
+              </a>
+              <a class="home-card" id="reviewCard" href="review.html">
+                <div class="home-card-ico hc-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+                <div><div class="home-card-t">审核工作台 <span class="hc-badge">2</span></div><div class="home-card-d">部门审核 / 企业审核 · 四眼原则</div></div>
+              </a>
+            </div>
+          </section>
+
+          <!-- 系统设置 -->
+          <section id="systemGroup">
+            <div class="home-group-title">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--text-secondary)" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              系统设置
+            </div>
+            <div class="home-grid">
+              <a class="home-card" id="channelCard" href="channels.html">
+                <div class="home-card-ico hc-slate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></div>
+                <div><div class="home-card-t">通知渠道</div><div class="home-card-d">租户级邮件 / 飞书 / Webhook</div></div>
+              </a>
+              <a class="home-card" href="audit.html">
+                <div class="home-card-ico hc-slate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+                <div><div class="home-card-t">审计日志</div><div class="home-card-d">租户 / 部门维度 · 审核与敏感访问留痕</div></div>
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='admin-home';</script>
+<script src="app.js"></script>
+<script>
+  const role = currentRole();
+  const platform = role === 'PLATFORM_ADMIN';
+  const tenantAdmin = role === 'TENANT_ADMIN';
+  const deptAdmin = role === 'DEPT_ADMIN';
+
+  // 分组显隐
+  document.getElementById('platformGroup').style.display = platform ? '' : 'none';
+  document.getElementById('orgGroup').style.display = (tenantAdmin || deptAdmin) ? '' : 'none';
+  document.getElementById('systemGroup').style.display = (platform || tenantAdmin) ? '' : 'none';
+
+  // 卡片显隐
+  document.getElementById('deptCard').style.display = (tenantAdmin || deptAdmin) ? '' : 'none';
+  document.getElementById('userCard').style.display = (tenantAdmin || deptAdmin) ? '' : 'none';
+  document.getElementById('roleCard').style.display = tenantAdmin ? '' : 'none';
+  document.getElementById('reviewCard').style.display = (tenantAdmin || deptAdmin) ? '' : 'none';
+  document.getElementById('channelCard').style.display = tenantAdmin ? '' : 'none';
+
+  // 问候语
+  if (platform) {
+    document.getElementById('heroName').textContent = '你好，平台运维';
+    document.getElementById('heroSub').innerHTML =
+      '当前演示角色：<b>平台管理员</b>（左侧可切换角色）。当前平台共 <b>12 家企业</b>、<b>1 家已停用</b>；平台不参与企业内容审核。';
+  } else {
+    document.getElementById('heroName').textContent = '你好，张伟';
+    const labelMap = { PLATFORM_ADMIN: '平台管理员', TENANT_ADMIN: '企业管理员', DEPT_ADMIN: '部门管理员', CONTRIBUTOR: '运维工程师', VIEWER: '只读成员' };
+    const label = labelMap[role] || role;
+    document.getElementById('heroSub').innerHTML =
+      `当前演示角色：<b>${label}</b>（左侧可切换角色，菜单与操作会随权限变化）。当前有 <b style="color:var(--warning)">2 篇待审核知识</b>、<b style="color:var(--danger)">3 条待处理告警</b>。`;
+  }
+</script>
+</body>
+</html>

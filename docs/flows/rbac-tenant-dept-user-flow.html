@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RBAC 租户部门用户链路</title><style>
+:root{--bg:#f4f8ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--text:#17233a;--muted:#64748b;--warn:#b45309}*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif}.wrap{max-width:1280px;margin:0 auto}h1{font-size:25px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 24px}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 5px 16px rgba(30,64,175,.07)}.node h3{font-size:14px;margin:0 0 8px;color:var(--head)}.node p{font-size:12px;color:var(--muted);margin:0}.arrow{text-align:center;color:var(--head);font-size:22px;margin:10px 0}.lane{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}.note{margin-top:22px;border-left:4px solid var(--warn);background:#fffbeb;padding:13px 15px;border-radius:10px;font-size:13px}@media(max-width:1000px){.grid,.lane{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.grid,.lane{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>RBAC 租户 / 部门 / 用户链路</h1><p class="sub">对应后端 `rbac`、`security`、`audit`；前端租户、部门、用户、角色与审计页面。</p>
+<section class="grid">
+<div class="node"><h3>1. 平台租户</h3><p>平台管理员维护企业/租户、审核模式、四眼原则和启用状态；平台公共数据保留为根租户。</p></div>
+<div class="node"><h3>2. 部门树</h3><p>多级部门物化路径；上级部门数据范围包含子部门，服务与用户归属部门。</p></div>
+<div class="node"><h3>3. 用户与身份</h3><p>账号、显示名、租户/部门归属、登录身份；手机号/邮箱加密存储并保留检索哈希。</p></div>
+<div class="node"><h3>4. 角色与权限</h3><p>角色绑定权限码；用户可关联多角色；权限点覆盖服务、告警、知识、诊断、通知、审计等模块。</p></div>
+<div class="node"><h3>5. 登录上下文</h3><p>认证后下发用户、租户、部门、角色与权限；JWT 后续请求携带身份，后端每次请求复核。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="lane">
+<div class="node"><h3>前端体验控制</h3><p>路由守卫按权限码和平台管理员限制控制菜单、按钮与页面跳转；无权限返回管理首页或登录页。</p></div>
+<div class="node"><h3>服务端数据范围</h3><p>后端按租户、部门树、角色权限和资源归属校验读写；前端隐藏不能替代服务端鉴权。</p></div>
+<div class="node"><h3>审计留痕</h3><p>登录、授权、用户/角色/部门变更、关键运维操作记录操作人、时间、对象与结果。</p></div>
+</section>
+<div class="note">边界：当前 RBAC 以权限码、租户/部门数据范围和审计为主；第三方 OIDC/SSO、微信登录等身份提供方式在表结构上预留，但不是当前默认认证方式。</div>
+</div></body></html>

@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对话问答 · RAG 与只读工具链路</title><style>
+:root{--bg:#f4f8ff;--panel:#fff;--border:#c9dbf5;--head:#1d4ed8;--tint:#f4f8ff;--text:#17233a;--muted:#64748b;--ok:#0e9f6e;--warn:#b45309}*{box-sizing:border-box}body{margin:0;padding:28px 22px;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif}.wrap{max-width:1280px;margin:0 auto}h1{font-size:25px;margin:0 0 8px}.sub{color:var(--muted);margin:0 0 24px}.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:stretch}.node{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 5px 16px rgba(30,64,175,.07)}.node h3{font-size:14px;margin:0 0 8px;color:var(--head)}.node p{font-size:12px;color:var(--muted);margin:0}.branch{grid-column:span 3;border-left:4px solid var(--head)}.lane{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.lane .node{height:100%}.note{margin-top:22px;border-left:4px solid var(--warn);background:#fffbeb;padding:13px 15px;border-radius:10px;font-size:13px}.arrow{text-align:center;color:var(--head);font-size:22px;margin:10px 0}@media(max-width:1000px){.flow{grid-template-columns:repeat(2,1fr)}.lane{grid-template-columns:1fr}}@media(max-width:640px){.flow,.lane{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>对话问答 · RAG 与只读工具链路</h1><p class="sub">对应后端 `chat`、`ai/adapter/langchain4j`、`retrieval`、`tools`；前端 `Chat.vue`、`chat.js`、SSE 组件。</p>
+<section class="flow">
+<div class="node"><h3>1. 登录与会话</h3><p>JWT 鉴权；加载用户角色、权限点和可见数据范围；选择或创建会话。</p></div>
+<div class="node"><h3>2. 提问与上下文</h3><p>前端提交问题、会话 ID；后端读取历史消息与当前轮次租约，防止并发覆盖。</p></div>
+<div class="node"><h3>3. 查询改写</h3><p>轻量模型做指代消解；失败时退回原问题，不阻塞主问答。</p></div>
+<div class="node"><h3>4. 混合检索</h3><p>向量 + BM25 候选；同文档配额与邻近块合并；可接 Xinference 精排与阈值过滤。</p></div>
+<div class="node"><h3>5. 权限复核</h3><p>核验文档存在、审核/发布状态、未删除投影与租户/部门/用户权限；不合法候选不进入上下文。</p></div>
+<div class="node"><h3>6. 模型与工具决策</h3><p>构造 Prompt 与记忆；模型按受控工具目录决定是否调用健康检查、指标、服务发现等只读工具。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="lane">
+<div class="node branch"><h3>知识上下文路径</h3><p>通过复核的知识分块、标题路径、正文片段和引用元数据进入模型上下文；引用角标返回前端展示。检索为空时允许零候选，不用低分内容补足。</p></div>
+<div class="node branch"><h3>工具观察路径</h3><p>工具执行受参数校验、权限复核、超时/重试/熔断和审计约束；返回结构化观察结果，不携带服务凭据。工具不可用或部分失败时在答案与证据中明确标注。</p></div>
+</section>
+<div class="arrow">↓</div>
+<section class="flow" style="grid-template-columns:repeat(3,1fr)">
+<div class="node"><h3>7. SSE 流式输出</h3><p>后端逐段推送答案、引用、工具状态与结束事件；前端渲染 Markdown、引用角标和错误/中断状态。</p></div>
+<div class="node"><h3>8. 消息与轮次落库</h3><p>会话消息、模型/工具/检索摘要、轮次状态与记忆历史持久化；刷新后可从业务库回填上下文。</p></div>
+<div class="node"><h3>9. 审计与降级</h3><p>敏感操作留痕；模型、检索、精排或工具失败按策略降级，保留可解释错误码，不伪造成功结果。</p></div>
+</section>
+<div class="note">边界：工具只读取观测信息；当前链路不执行重启、部署、回滚、配置修改或命令注入。</div>
+</div></body></html>

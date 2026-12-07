@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运维智能体 · 多租户架构图（RBAC v1）</title>
+  <style>
+    :root {
+      --bg: #EDF3FE;
+      --bg-2: #F7FAFF;
+      --panel-bg: #FFFFFF;
+      --panel-border: #C7DCF7;
+      --panel-head: #1D4ED8;
+      --panel-tint: #F4F8FF;
+      --card-bg: #FFFFFF;
+      --card-border: #C9DCF7;
+      --card-border-strong: #9CC2F0;
+      --title: #16233A;
+      --sub: #64748B;
+      --arrow: #3B82F6;
+      --tab-a: #1E3A8A;
+      --tab-b: #2563EB;
+      --dark: #0E1A30;
+      --dark-2: #16233F;
+      --green: #0E9F6E;
+      --amber: #B45309;
+      --danger: #DC2626;
+      --radius-lg: 14px;
+      --radius: 10px;
+      --radius-sm: 7px;
+      --shadow: 0 1px 2px rgba(30, 64, 175, .06), 0 6px 18px rgba(30, 64, 175, .06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; padding: 0; }
+
+    body {
+      background:
+        radial-gradient(1200px 500px at 12% -10%, #E3EDFF 0%, rgba(227, 237, 255, 0) 60%),
+        linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
+      color: var(--title);
+      font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      padding: 26px 22px 40px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .poster { max-width: 1440px; margin: 0 auto; }
+
+    .poster-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px 16px;
+      margin-bottom: 18px;
+    }
+
+    .poster-head h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: .3px;
+      color: #0F2A5C;
+    }
+
+    .poster-head .head-sub { color: var(--sub); font-size: 13px; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--sub);
+    }
+
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+    .legend i {
+      display: inline-block;
+      width: 26px;
+      height: 0;
+      border-top: 2px solid var(--arrow);
+      border-radius: 2px;
+    }
+
+    .legend i.dash { border-top: 2px dashed var(--danger); }
+
+    .access-row {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .layer-tab {
+      flex: 0 0 auto;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: .38em;
+      padding: 16px 12px;
+      border-radius: var(--radius-lg);
+      background: linear-gradient(160deg, var(--tab-a) 0%, var(--tab-b) 100%);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, .28);
+    }
+
+    .access-cards {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+    }
+
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 13px;
+      background: var(--card-bg);
+      border: 1.4px solid var(--card-border);
+      border-radius: var(--radius);
+      min-width: 0;
+      position: relative;
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+
+    .card:hover {
+      border-color: var(--card-border-strong);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, .12);
+      transform: translateY(-1px);
+    }
+
+    .card-icon {
+      flex: 0 0 auto;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #EAF2FF;
+      color: var(--panel-head);
+    }
+
+    .card-icon svg { width: 17px; height: 17px; display: block; }
+
+    .card-text { min-width: 0; }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--title);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-sub {
+      font-size: 11.5px;
+      color: var(--sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card.is-accent { border-color: #F3C98B; background: #FFFBF3; }
+    .card.is-accent .card-icon { background: #FDEFD8; color: var(--amber); }
+
+    .card.is-final { border-color: #A7E3C8; background: #F3FCF8; }
+    .card.is-final .card-icon { background: #DCF5EA; color: var(--green); }
+
+    .arw {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 12px;
+      color: var(--arrow);
+      display: flex;
+      align-items: center;
+    }
+
+    .arw svg { width: 100%; height: 100%; display: block; }
+
+    .chain-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .body-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 306px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      padding: 16px 18px 18px;
+    }
+
+    .panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+
+    .panel-head::before {
+      content: "";
+      width: 4px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, var(--tab-b), var(--tab-a));
+    }
+
+    .panel-head h2 { margin: 0; font-size: 16px; color: var(--panel-head); letter-spacing: .2px; }
+
+    .panel-head .panel-note { font-size: 12px; color: var(--sub); margin-left: auto; }
+
+    .layer-stack { display: flex; flex-direction: column; gap: 10px; }
+
+    .layer-row {
+      display: flex;
+      align-items: stretch;
+      gap: 12px;
+      padding: 12px;
+      border: 1.4px solid #DDE9FB;
+      border-radius: var(--radius);
+      background: var(--panel-tint);
+    }
+
+    .layer-label {
+      flex: 0 0 96px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(150deg, var(--tab-b), var(--tab-a));
+      color: #fff;
+      text-align: center;
+    }
+
+    .layer-label b { font-size: 13px; letter-spacing: .04em; }
+    .layer-label small { font-size: 10.5px; opacity: .85; }
+
+    .layer-label.platform { background: linear-gradient(150deg, #0E1A30, #16233F); }
+    .layer-label.tenant { background: linear-gradient(150deg, #1E3A8A, #2563EB); }
+    .layer-label.dept { background: linear-gradient(150deg, #0F766E, #0E9F6E); }
+    .layer-label.member { background: linear-gradient(150deg, #92400E, #B45309); }
+
+    .layer-cards { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+
+    .layer-cards .card { flex: 1 1 170px; max-width: 280px; }
+
+    .side-list { display: flex; flex-direction: column; gap: 9px; }
+
+    .side-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1.4px solid #D5E5FB;
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 100%);
+    }
+
+    .side-item .card-icon { background: #E7F0FF; }
+    .side-item .card-title { font-size: 12.5px; }
+    .side-item .card-sub { font-size: 11px; }
+
+    .infra-bar {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .layer-tab.dark {
+      background: linear-gradient(160deg, var(--dark) 0%, var(--dark-2) 100%);
+      box-shadow: 0 8px 20px rgba(14, 26, 48, .3);
+    }
+
+    .infra-items {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 6px;
+      padding: 12px 16px;
+      background: linear-gradient(140deg, var(--dark) 0%, var(--dark-2) 100%);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 24px rgba(14, 26, 48, .26);
+    }
+
+    .infra-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #E6EEFB;
+      font-size: 12.5px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .06);
+      border: 1px solid rgba(255, 255, 255, .1);
+    }
+
+    .infra-item svg { width: 15px; height: 15px; color: #7FB0F5; flex: 0 0 auto; }
+
+    .infra-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .16); }
+
+    .shared-base {
+      margin-top: 4px;
+      padding: 11px 14px;
+      border: 1.4px dashed #A9C8EE;
+      border-radius: var(--radius);
+      background: #F7FBFF;
+      font-size: 12px;
+      color: #33507F;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.6;
+    }
+
+    .shared-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(140deg, var(--tab-b), var(--tab-a));
+      border-radius: 6px;
+      padding: 2px 9px;
+      letter-spacing: .04em;
+      flex: 0 0 auto;
+    }
+
+    @media (max-width: 1080px) {
+      .body-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    @media (max-width: 720px) {
+      body { padding: 18px 12px 30px; }
+      .layer-tab { writing-mode: horizontal-tb; letter-spacing: .18em; padding: 8px 14px; border-radius: var(--radius); }
+      .access-row, .infra-bar { flex-direction: column; }
+      .legend { margin-left: 0; }
+      .card-title, .card-sub { white-space: normal; }
+      .layer-row { flex-direction: column; }
+      .layer-label { flex: 0 0 auto; }
+    }
+
+    @media print {
+      @page { size: A3 landscape; margin: 10mm; }
+      body { background: #fff; padding: 0; font-size: 11px; }
+      .card:hover { transform: none; box-shadow: none; }
+      .layer-row, .panel, .access-cards, .infra-items { break-inside: avoid; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="poster">
+    <header class="poster-head">
+      <h1>运维智能体 · 多租户架构图</h1>
+      <span class="head-sub">Ops Agent · Tenant / Department / RBAC v1 · 平台 → 租户 → 部门 → 成员</span>
+      <div class="legend">
+        <span><i></i>调用 / 依赖</span>
+        <span><i class="dash"></i>权限边界</span>
+      </div>
+    </header>
+
+    <!-- ============ 接入层 ============ -->
+    <div class="access-row">
+      <div class="layer-tab">接入层</div>
+      <div class="access-cards">
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="14" rx="2"></rect>
+              <path d="M8 21h8M12 18v3"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">对话工作台</div>
+            <div class="card-sub">问答 · 告警上下文 · SSE 流式</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">管理控制台</div>
+            <div class="card-sub">租户 / 部门 / 角色 / 知识 / 告警</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"></path>
+              <path d="M8 12h8M8 8h5M8 16h3"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">开放 API</div>
+            <div class="card-sub">REST · OpenAPI / 后续开放平台</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card is-accent">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M8 12h8M12 8v8"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">扩展登录方式</div>
+            <div class="card-sub">邮箱（首发）· 微信 / OIDC / SSO（预留）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 身份与上下文层 ============ -->
+    <div class="access-row">
+      <div class="layer-tab">身份层</div>
+      <div class="access-cards chain-flow">
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+              <path d="M3 7l9 6 9-6"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">邮箱登录</div>
+            <div class="card-sub">ops_user_identity · provider=LOCAL</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="3.5"></circle>
+              <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">统一身份目录</div>
+            <div class="card-sub">一个用户可绑定多种登录方式</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="10" width="16" height="10" rx="2"></rect>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">JWT 令牌</div>
+            <div class="card-sub">sub=userId · tenantId · deptId · roles</div>
+          </div>
+        </div>
+        <div class="arw" aria-hidden="true">
+          <svg viewBox="0 0 26 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 6h20"></path><path d="M16 1.5 21 6l-5 4.5"></path>
+          </svg>
+        </div>
+        <div class="card is-final">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3 4 6v6c0 5 3.4 9.2 8 11 4.6-1.8 8-6 8-11V6l-8-3Z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div class="card-text">
+            <div class="card-title">租户 / 部门 / 权限上下文</div>
+            <div class="card-sub">TenantContext · DeptContext · DataScope</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 主体 ============ -->
+    <div class="body-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>分层架构</h2>
+          <span class="panel-note">平台 → 租户 → 部门 → 成员 · 逐层收窄数据范围</span>
+        </div>
+
+        <div class="layer-stack">
+          <!-- 平台层 -->
+          <div class="layer-row">
+            <div class="layer-label platform">
+              <b>平台层</b>
+              <small>PLATFORM_ADMIN</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 21h18M5 21V7l7-4 7 4v14"></path><path d="M9 21v-6h6v6"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">租户管理</div>
+                  <div class="card-sub">开通 / 停用 / 配额 / 租户配置</div>
+                </div>
+              </div>
+              <div class="card is-accent">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">内置知识库</div>
+                  <div class="card-sub">平台维护 · PUBLIC · 全租户可见</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">平台配置</div>
+                  <div class="card-sub">审核模式 / 保留策略 / 全局开关</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 11l3 3L22 4"></path>
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">审计与合规</div>
+                  <div class="card-sub">跨租户审计 · break-glass 留痕</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 租户层 -->
+          <div class="layer-row">
+            <div class="layer-label tenant">
+              <b>租户层</b>
+              <small>TENANT_ADMIN</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="4" width="7" height="7" rx="1"></rect>
+                    <rect x="8.5" y="15" width="7" height="6" rx="1"></rect>
+                    <path d="M6.5 11v2h11v-2M12 13v2"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">部门树管理</div>
+                  <div class="card-sub">多级部门 · 上下级可见</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="8" r="3.5"></circle>
+                    <path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path>
+                    <path d="M16 8h6M19 5v6"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">用户与角色</div>
+                  <div class="card-sub">多角色 · 部门归属 · 账号启停</div>
+                </div>
+              </div>
+              <div class="card is-accent">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7l7-4Z"></path>
+                    <path d="M9 12l2 2 4-4"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">租户知识审核</div>
+                  <div class="card-sub">二级审核 · 跨部门发布</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 6h16M4 12h16M4 18h10"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">租户配置</div>
+                  <div class="card-sub">审核模式 · 通知渠道 · 保留策略</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 部门层 -->
+          <div class="layer-row">
+            <div class="layer-label dept">
+              <b>部门层</b>
+              <small>DEPT_ADMIN</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="6" rx="1.5"></rect>
+                    <rect x="3" y="14" width="18" height="6" rx="1.5"></rect>
+                    <path d="M7 7h.01M7 17h.01"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">服务归属</div>
+                  <div class="card-sub">部门负责的服务清单</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"></path>
+                    <path d="M10.5 20a1.8 1.8 0 0 0 3 0"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">告警与诊断</div>
+                  <div class="card-sub">本部门服务 · 认领 / 处置 / 诊断</div>
+                </div>
+              </div>
+              <div class="card is-accent">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"></path>
+                    <path d="M9 8h6M9 12h4"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">部门知识审核</div>
+                  <div class="card-sub">本部门文档 · reviewer ≠ uploader</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="8" r="3.5"></circle>
+                    <path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path>
+                    <path d="M17 8h4M19 6v4"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">成员与值班</div>
+                  <div class="card-sub">子部门成员 · 主备值班</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 成员层 -->
+          <div class="layer-row">
+            <div class="layer-label member">
+              <b>成员层</b>
+              <small>CONTRIBUTOR / VIEWER</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">智能问答</div>
+                  <div class="card-sub">按可见范围检索 · 引用溯源</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">指标与诊断</div>
+                  <div class="card-sub">本部门服务 · 快照 / 指标 / 诊断</div>
+                </div>
+              </div>
+              <div class="card is-accent">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 16V4M6 10l6-6 6 6"></path>
+                    <path d="M4 20h16"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">知识上传 / 草稿</div>
+                  <div class="card-sub">PERSONAL → 提交部门审核</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="3.5"></circle>
+                    <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">我的会话</div>
+                  <div class="card-sub">会话记忆按 租户/部门/用户 隔离</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 业务能力层 -->
+          <div class="layer-row">
+            <div class="layer-label">
+              <b>业务能力</b>
+              <small>Domain Services</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">知识中心</div>
+                  <div class="card-sub">内置 / 租户 / 部门 / 个人 / 案例</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7Z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">告警中心</div>
+                  <div class="card-sub">规则 / 事件 / 升级 / 静默</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 4v7a5 5 0 0 0 5 5h2"></path>
+                    <circle cx="17" cy="16" r="4"></circle>
+                    <path d="M17 14v2l1.5 1"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">智能诊断</div>
+                  <div class="card-sub">快照 / 根因 / 证据 / 追问</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 4 3 11l6 2 2 6 10-15Z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">通知与升级</div>
+                  <div class="card-sub">租户渠道 · 邮件 / 飞书 / Webhook</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+                    <path d="M8 21h8M12 18v3"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">服务与维护</div>
+                  <div class="card-sub">注册 / 健康检查 / 维护窗口</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M12 7v5l3.5 2"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">调度任务</div>
+                  <div class="card-sub">按租户循环 · 采样 / 评估 / 清理</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 检索与 AI 层 -->
+          <div class="layer-row">
+            <div class="layer-label">
+              <b>检索 / AI</b>
+              <small>Hybrid RAG</small>
+            </div>
+            <div class="layer-cards">
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <circle cx="12" cy="12" r="9"></circle>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">向量召回</div>
+                  <div class="card-sub">pgvector · metadata 过滤</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 6h16M4 12h10M4 18h7"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">BM25 召回</div>
+                  <div class="card-sub">中文分词 · 查询期租户过滤</div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 7h7l2 3h7"></path>
+                    <path d="M4 7v10h16V10"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">RRF + Rerank</div>
+                  <div class="card-sub">融合 · 精排 · Top-K</div>
+                </div>
+              </div>
+              <div class="card is-accent">
+                <div class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"></path>
+                  </svg>
+                </div>
+                <div class="card-text">
+                  <div class="card-title">LLM 生成</div>
+                  <div class="card-sub">Spring AI · 工具调用</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shared-base">
+          <span class="shared-label">共享底座</span>
+          <span>所有层共用：租户上下文 · 部门范围 · 权限点 · 审计日志 · 数据范围过滤（tenant_id + dept path + visibility）</span>
+        </div>
+      </section>
+
+      <!-- 支撑组件 / RBAC 模型 -->
+      <aside class="panel">
+        <div class="panel-head">
+          <h2>RBAC 核心模型</h2>
+        </div>
+        <div class="side-list">
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 21h18M5 21V7l7-4 7 4v14"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">Tenant 租户</div>
+              <div class="card-sub">企业 · 数据隔离根 · 审核模式配置</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="4" width="7" height="7" rx="1"></rect>
+                <rect x="8.5" y="15" width="7" height="6" rx="1"></rect>
+                <path d="M6.5 11v2h11v-2M12 13v2"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">Dept 部门树</div>
+              <div class="card-sub">parent_id + path · 上级看下级</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.5"></circle>
+                <path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">User 用户</div>
+              <div class="card-sub">tenant_id + dept_id · 身份目录</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7l7-4Z"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">Role 角色 / Permission 权限</div>
+              <div class="card-sub">多角色 · 角色→权限点 · 代码只认权限</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 6h16M4 12h10M4 18h7"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">DataScope 数据范围</div>
+              <div class="card-sub">PERSONAL / DEPT / TENANT / PUBLIC</div>
+            </div>
+          </div>
+          <div class="side-item">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 11l3 3L22 4"></path>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </div>
+            <div class="card-text">
+              <div class="card-title">Audit 审计</div>
+              <div class="card-sub">租户/部门维度 · 审核与敏感访问留痕</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ============ 基础设施 ============ -->
+    <footer class="infra-bar">
+      <div class="layer-tab dark">基础设施</div>
+      <div class="infra-items">
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+            <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+          </svg>
+          PostgreSQL 16 + pgvector
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <path d="M8 4v16M16 4v16"></path>
+          </svg>
+          多租户数据隔离
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3.5 2"></path>
+          </svg>
+          调度任务 · 按租户循环
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h16v12H4z"></path>
+            <path d="M8 7V4h8v3"></path>
+          </svg>
+          Caffeine 本地缓存
+        </span>
+        <span class="infra-sep" aria-hidden="true"></span>
+        <span class="infra-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v18M3 12h18"></path>
+          </svg>
+          Spring AI / DeepSeek
+        </span>
+      </div>
+    </footer>
+  </main>
+</body>
+
+</html>

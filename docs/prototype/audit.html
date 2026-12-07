@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审计日志 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .mono-sm{font-family:ui-monospace,monospace;font-size:11.5px;color:var(--text-secondary)}
+  .op{font-weight:600;font-size:13px}
+  .op-sub{font-size:11.5px;color:var(--text-muted);margin-top:2px}
+</style>
+</head>
+<body data-page-id="audit">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>审计日志 <span class="page-sub">租户 / 部门维度 · 审核与敏感访问留痕</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <button class="btn btn-sm" onclick="toast('原型示意：导出 CSV')">导出</button>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="alert alert-info" style="margin-bottom:16px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span id="auditScope">企业管理员只能看本企业审计；平台管理员可跨租户查看但不能修改。知识审核、角色变更、敏感访问均强制留痕。</span>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">操作记录</div>
+            <div style="display:flex;gap:8px">
+              <select class="select" style="width:150px" id="deptFilter"><option>全部部门</option><option>运维一部</option><option>运维二部</option></select>
+              <select class="select" style="width:150px" id="tenantFilter" hidden><option>全部租户</option><option>星海科技</option><option>云帆物流</option><option>北辰制造</option></select>
+              <select class="select" style="width:150px"><option>全部操作</option><option>知识审核</option><option>角色变更</option><option>登录</option></select>
+              <input class="input" placeholder="搜索用户 / 对象" style="width:200px">
+              <button class="btn btn-sm">查询</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:none;border-radius:0">
+            <table class="table">
+              <thead><tr><th>时间</th><th>租户 / 部门</th><th>用户</th><th>操作</th><th>对象</th><th>结果</th><th>IP</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="mono-sm">2026-10-24 10:02:11</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>张伟</td>
+                  <td><div class="op">ACK_ALERT_EVENT</div><div class="op-sub">确认告警事件</div></td>
+                  <td>payment-gateway 5xx</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.3.21</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-24 09:58:40</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>张伟</td>
+                  <td><div class="op">REVIEW_KNOWLEDGE</div><div class="op-sub">审核通过知识文档</div></td>
+                  <td>todo-service 连接池应急预案</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.3.21</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-24 09:30:05</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>李娜</td>
+                  <td><div class="op">SILENCE_ALERT_EVENT</div><div class="op-sub">静默告警事件</div></td>
+                  <td>todo-service P99 延迟</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.3.33</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-24 09:12:18</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>张伟</td>
+                  <td><div class="op">LOGIN</div><div class="op-sub">邮箱登录</div></td>
+                  <td>zhangwei@xinghai.com</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.3.21</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-23 20:10:22</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>张伟</td>
+                  <td><div class="op">REVIEW_KNOWLEDGE</div><div class="op-sub">部门审核通过，转企业审核</div></td>
+                  <td>Redis 集群迁移方案</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.3.21</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-23 18:20:03</td>
+                  <td>星海科技 / 运维二部</td>
+                  <td>赵敏</td>
+                  <td><div class="op">ROLE_UPDATE</div><div class="op-sub">调整用户角色</div></td>
+                  <td>李娜 → 运维工程师 + 只读成员</td>
+                  <td><span class="tag tag-success">SUCCESS</span></td>
+                  <td class="mono-sm">10.12.4.8</td>
+                </tr>
+                <tr>
+                  <td class="mono-sm">2026-10-23 16:40:55</td>
+                  <td>星海科技 / 运维一部</td>
+                  <td>平台运维</td>
+                  <td><div class="op">BREAK_GLASS_READ</div><div class="op-sub">平台管理员临时查看私有正文</div></td>
+                  <td>order-db 连接泄漏定位笔记</td>
+                  <td><span class="tag tag-warning">AUDITED</span></td>
+                  <td class="mono-sm">10.12.0.5</td>
+                </tr>
+                <tr data-tenant="云帆物流">
+                  <td class="mono-sm">2026-10-23 14:02:31</td>
+                  <td>云帆物流 / 运维部</td>
+                  <td>—</td>
+                  <td><div class="op">TENANT_LOGIN_FAILED</div><div class="op-sub">跨租户访问被拒</div></td>
+                  <td>/api/knowledge/documents</td>
+                  <td><span class="tag tag-danger">DENIED</span></td>
+                  <td class="mono-sm">203.0.113.9</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card-bd" style="border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center">
+            <span class="muted" style="font-size:12px">保留 180 天 · 审计日志不可被企业管理员删除</span>
+            <span class="muted" style="font-size:12px" id="auditFooter">当前角色：企业管理员 · 仅本企业</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='audit';</script>
+<script src="app.js"></script>
+<script>
+  const IS_PLATFORM = currentRole() === 'PLATFORM_ADMIN';
+  const deptFilter = document.getElementById('deptFilter');
+  const tenantFilter = document.getElementById('tenantFilter');
+  const scopeText = document.getElementById('auditScope');
+  const footer = document.getElementById('auditFooter');
+
+  if (IS_PLATFORM) {
+    // 平台：按「租户 + 操作」筛选，展示全平台租户
+    deptFilter.hidden = true;
+    tenantFilter.hidden = false;
+    scopeText.textContent = '平台管理员可跨租户查看（只读），不能修改；审计不可删除，敏感访问（break-glass）强制留痕。';
+    footer.textContent = '当前角色：平台管理员 · 全平台租户';
+  } else {
+    // 企业：按「部门 + 操作」筛选，仅本企业
+    tenantFilter.hidden = true;
+    deptFilter.hidden = false;
+    document.querySelectorAll('tbody tr[data-tenant]').forEach(tr => {
+      if (tr.dataset.tenant !== '星海科技') tr.style.display = 'none';
+    });
+    scopeText.textContent = '企业管理员只能看本企业审计；知识审核、角色变更、敏感访问均强制留痕。';
+    footer.textContent = '当前角色：企业管理员 · 仅本企业';
+  }
+</script>
+</body>
+</html>

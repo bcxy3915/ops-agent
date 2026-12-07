@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审核工作台 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-page-id="review">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>审核工作台 <span class="page-sub">部门审核 / 企业审核 · 四眼原则</span></h2>
+      <div class="header-actions">
+        <span class="pill primary">星海科技</span>
+        <span class="pill warning">审核模式：部门 + 企业</span>
+      </div>
+    </header>
+
+    <div class="page-body">
+      <div class="content-wrap">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="k">待部门审核</div><div class="v" style="color:var(--warning)">2</div></div>
+          <div class="stat-card"><div class="k">待企业审核</div><div class="v" style="color:var(--primary)">1</div></div>
+          <div class="stat-card"><div class="k">今日已审核</div><div class="v" style="color:var(--success)">5</div></div>
+          <div class="stat-card"><div class="k">平均审核时长</div><div class="v">1.8 <small>小时</small></div></div>
+        </div>
+
+        <div class="tabs" data-tab-group="review">
+          <div class="tab active" data-tab="dept" data-pane="dept">待部门审核 <span class="tag tag-warning">2</span></div>
+          <div class="tab" data-tab="tenant" data-pane="tenant">待企业审核 <span class="tag tag-primary">1</span></div>
+          <div class="tab" data-tab="done" data-pane="done">我已审核</div>
+        </div>
+
+        <!-- 待部门审核 -->
+        <div data-pane-group="review" data-pane="dept">
+          <div class="review-list">
+            <div class="card review-card">
+              <div class="review-top">
+                <div style="flex:1">
+                  <div class="review-title">payment-gateway 5xx 处置 SOP <span class="tag tag-teal">本部门</span><span class="tag tag-info">Markdown</span></div>
+                  <div class="review-meta"><span>上传人：李娜</span><span>部门：运维一部 / 应用运维组</span><span>提交：2026-10-23 18:20</span><span>关联服务：payment-gateway</span></div>
+                </div>
+                <span class="tag tag-warning">待部门审核</span>
+              </div>
+              <div class="review-body">
+                <b>摘要：</b>5xx 突增时先看网关错误分布与下游 RT，再核对最近发布与连接池；确认是下游超时导致的级联失败后，按“限流 → 回滚 → 扩容”顺序处置。
+              </div>
+              <div class="review-actions">
+                <button class="btn btn-sm">查看全文</button>
+                <button class="btn btn-sm btn-danger" onclick="toast('原型示意：已驳回，需填写意见')">驳回</button>
+                <button class="btn btn-sm btn-primary" onclick="toast('原型示意：部门审核通过')">通过并发布到本部门</button>
+              </div>
+            </div>
+
+            <div class="card review-card">
+              <div class="review-top">
+                <div style="flex:1">
+                  <div class="review-title">缓存雪崩应急预案 <span class="tag tag-teal">本部门</span><span class="tag tag-warning">未脱敏</span></div>
+                  <div class="review-meta"><span>上传人：陈晨</span><span>部门：运维一部 / 基础架构组</span><span>提交：2026-10-24 09:05</span><span>关联服务：redis-cluster</span></div>
+                </div>
+                <span class="tag tag-warning">待部门审核</span>
+              </div>
+              <div class="review-body">
+                <b>摘要：</b>缓存雪崩时先确认热点 key 与过期策略，再启用本地缓存与限流；文档包含 Redis 集群地址与账号信息，<b style="color:var(--danger)">需先脱敏</b>。
+              </div>
+              <div class="review-actions">
+                <button class="btn btn-sm">查看全文</button>
+                <button class="btn btn-sm btn-danger" onclick="toast('原型示意：已驳回，要求脱敏')">驳回（要求脱敏）</button>
+                <button class="btn btn-sm" disabled title="脱敏未完成，不能通过">通过（需先脱敏）</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 待企业审核 -->
+        <div data-pane-group="review" data-pane="tenant" style="display:none">
+          <div class="review-list">
+            <div class="card review-card">
+              <div class="review-top">
+                <div style="flex:1">
+                  <div class="review-title">Redis 集群迁移方案 <span class="tag tag-teal">本企业</span><span class="tag tag-success">已脱敏</span></div>
+                  <div class="review-meta"><span>上传人：王强</span><span>部门：运维一部 / 基础架构组</span><span>部门审核：张伟（2026-10-23 20:10）</span><span>提交：2026-10-23 20:12</span></div>
+                </div>
+                <span class="tag tag-primary">待企业审核</span>
+              </div>
+              <div class="review-body">
+                <b>摘要：</b>Redis 集群由 3 主 3 从迁移至 6 主 6 从，分两批滚动迁移，保留回滚窗口；涉及运维一部、运维二部共 4 个服务，需企业级发布。
+              </div>
+              <div class="review-actions">
+                <button class="btn btn-sm">查看全文</button>
+                <button class="btn btn-sm btn-danger" onclick="toast('原型示意：已驳回')">驳回</button>
+                <button class="btn btn-sm btn-primary" onclick="toast('原型示意：企业审核通过，发布为本企业知识')">通过并发布到本企业</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 我已审核 -->
+        <div data-pane-group="review" data-pane="done" style="display:none">
+          <div class="review-list">
+            <div class="card review-card">
+              <div class="review-top">
+                <div style="flex:1">
+                  <div class="review-title">todo-service 连接池应急预案 <span class="tag tag-teal">本部门</span></div>
+                  <div class="review-meta"><span>上传人：张伟</span><span>审核人：李娜</span><span>审核时间：2026-10-22 16:40</span></div>
+                </div>
+                <span class="tag tag-success">已通过</span>
+              </div>
+              <div class="review-body"><b>审核意见：</b>内容完整，补充了回滚步骤与观察指标，同意发布到本部门。</div>
+            </div>
+            <div class="card review-card">
+              <div class="review-top">
+                <div style="flex:1">
+                  <div class="review-title">Kafka 消费堆积排查记录 <span class="tag tag-info">私有</span></div>
+                  <div class="review-meta"><span>上传人：陈晨</span><span>审核人：张伟</span><span>审核时间：2026-10-21 11:05</span></div>
+                </div>
+                <span class="tag tag-danger">已驳回</span>
+              </div>
+              <div class="review-body"><b>审核意见：</b>缺少消费者组与分区信息，排查步骤无法复现，请补充后重新提交。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-info" style="margin-top:16px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>四眼原则：审核人不能是上传人。租户可在「租户配置」中关闭该限制，但关闭操作会写入审计日志。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='review';</script>
+<script src="app.js"></script>
+</body>
+</html>

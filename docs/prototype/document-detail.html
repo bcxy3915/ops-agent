@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>文档详情 · Ops Agent 原型</title>
+<style>html{color-scheme:light}body{margin:0;padding:16px;background:#fff}button,summary{cursor:pointer}</style>
+</head><body><div id="ops-doc-prototype" class="viz-dotted-background">
+  <section class="doc-window" aria-label="知识文档详情原型">
+    <header class="doc-header">
+      <div class="doc-breadcrumb">知识库 <span>/</span> 知识文档 <span>/</span> 文档详情</div>
+      <div class="doc-title-row"><div class="doc-title"><span class="doc-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg></span><div><h2>elasticsearch-运维手册.md</h2><div class="doc-subtitle">Markdown <span>·</span> v1 <span>·</span> 更新于 2026-11-08</div></div></div><span class="doc-state">● 已入库</span></div>
+    </header>
+    <div class="doc-columns">
+      <aside class="doc-info" aria-label="基本信息">
+        <h3>基本信息</h3>
+        <dl><dt>知识层级</dt><dd><span class="doc-pill">企业私有</span></dd><dt>可信状态</dt><dd><span class="doc-pill success">已验证</span></dd><dt>文档负责人</dt><dd><span class="doc-avatar">Z</span> zhangwei</dd><dt>适用服务</dt><dd>通用</dd></dl>
+        <div class="doc-divider"></div>
+        <h3>标签</h3><div class="doc-tags"><span>运维手册 / SOP</span><span>ES 运维手册</span></div>
+        <div class="doc-divider"></div>
+        <h3>使用情况</h3><dl class="doc-paired"><dt>检索命中</dt><dd>4 次</dd><dt>文档分块</dt><dd>21 个</dd></dl>
+        <div class="doc-divider"></div>
+        <h3>时间记录</h3><dl><dt>创建时间</dt><dd>2026-11-08</dd><dt>最近更新</dt><dd>2026-11-08</dd><dt>入库时间</dt><dd>2026-11-08</dd></dl>
+      </aside>
+      <section class="doc-reader" aria-label="文档原文">
+        <div class="doc-toolbar"><h3>文档原文</h3><div class="doc-actions"><div class="doc-tabs" role="tablist" aria-label="原文显示方式"><button type="button" class="cursor-interaction active" role="tab" aria-selected="true" data-mode="preview">预览</button><button type="button" class="cursor-interaction" role="tab" aria-selected="false" data-mode="source">源码</button></div><button type="button" class="doc-icon-button cursor-interaction" id="ops-doc-focus" aria-label="隐藏分块，专注阅读" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18m-7-12 3 3-3 3"/></svg></button></div></div>
+        <div class="doc-reader-scroll" id="ops-doc-reading">
+          <article class="doc-article" id="ops-doc-preview" role="tabpanel" aria-label="Markdown 预览">
+            <div class="doc-kicker">运维规范 / ELASTICSEARCH</div>
+            <h1>Elasticsearch 运维手册</h1>
+            <p class="doc-lead">覆盖集群健康、容量水位与故障处理的日常运维规范。</p>
+            <div class="doc-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg><p>适用版本：Elasticsearch 7.17 与 8.x。变更操作应先评估业务影响，并遵循变更审批流程。</p></div>
+            <section id="ops-doc-section-1" class="doc-section"><h2>1. 集群健康检查</h2><p>日常巡检先确认集群状态，再检查未分配分片和节点负载。</p><pre><code>GET /_cluster/health?pretty
+GET /_cat/nodes?v
+GET /_cat/shards?v</code></pre><p>健康状态判断：</p><ul><li><code>green</code>：主分片与副本分片均已分配。</li><li><code>yellow</code>：存在未分配的副本分片。</li><li><code>red</code>：存在未分配的主分片，需优先排查。</li></ul></section>
+            <section id="ops-doc-section-2" class="doc-section"><h2>2. 强制告警基线</h2><p>持续异常应按严重等级响应，避免将短时波动直接判定为故障。</p><table><thead><tr><th>检查项</th><th>触发条件</th><th>等级</th></tr></thead><tbody><tr><td>集群状态</td><td>非 green 持续 5 分钟</td><td><span class="doc-severity">P1</span></td></tr><tr><td>分片分配</td><td>存在未分配分片</td><td><span class="doc-severity">P1</span></td></tr><tr><td>磁盘水位</td><td>使用率超过 85%</td><td>P2</td></tr><tr><td>磁盘水位</td><td>使用率超过 93%</td><td><span class="doc-severity">P1</span></td></tr></tbody></table></section>
+            <section id="ops-doc-section-3" class="doc-section"><h2>3. 磁盘与容量治理</h2><p>优先确认热点节点与索引增长趋势，再评估迁移分片或清理过期数据。</p><pre><code>GET /_cat/allocation?v
+GET /_cat/indices?v&amp;s=store.size:desc</code></pre><blockquote>删除索引前必须确认保留周期与快照状态。</blockquote></section>
+            <section id="ops-doc-section-4" class="doc-section"><h2>4. 写入拒绝排查</h2><p>结合线程池拒绝数、JVM 堆水位和请求速率，判断写入压力来源。</p><pre><code>GET /_cat/thread_pool/write?v
+GET /_nodes/stats/jvm,thread_pool</code></pre></section>
+          </article>
+          <pre id="ops-doc-source" class="doc-source" role="tabpanel" aria-label="Markdown 源码" hidden></pre>
+        </div>
+        <footer class="doc-reader-footer"><span id="ops-doc-mode-label">Markdown 预览</span><span>只读</span></footer>
+      </section>
+      <aside class="doc-chunks" aria-label="文档分块">
+        <div class="doc-toolbar"><h3>文档分块 <span class="doc-count">21</span></h3></div>
+        <div class="doc-chunk-scroll">
+          <p class="doc-chunk-intro">按原文顺序展示检索片段</p>
+          <details class="doc-chunk" open><summary class="cursor-interaction"><span class="doc-chunk-num">01</span><span>集群健康检查<small>348 字符</small></span></summary><div class="doc-chunk-body"><p>日常巡检先确认集群状态，再检查未分配分片和节点负载。green 表示主分片与副本分片均已分配；yellow 表示存在未分配的副本分片。</p><button type="button" class="doc-locate cursor-interaction" data-section="1">定位原文 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button></div></details>
+          <details class="doc-chunk"><summary class="cursor-interaction"><span class="doc-chunk-num">02</span><span>强制告警基线<small>412 字符</small></span></summary><div class="doc-chunk-body"><p>集群状态非 green 持续五分钟（P1）；存在未分配分片（P1）；单节点磁盘使用率超过 85%（P2），超过 93%（P1）。</p><button type="button" class="doc-locate cursor-interaction" data-section="2">定位原文 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button></div></details>
+          <details class="doc-chunk"><summary class="cursor-interaction"><span class="doc-chunk-num">03</span><span>磁盘与容量治理<small>526 字符</small></span></summary><div class="doc-chunk-body"><p>优先确认热点节点与索引增长趋势，再评估迁移分片或清理过期数据。删除索引前必须确认保留周期与快照状态。</p><button type="button" class="doc-locate cursor-interaction" data-section="3">定位原文 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button></div></details>
+          <details class="doc-chunk"><summary class="cursor-interaction"><span class="doc-chunk-num">04</span><span>写入拒绝排查<small>387 字符</small></span></summary><div class="doc-chunk-body"><p>结合线程池拒绝数、JVM 堆水位和请求速率，判断写入压力来源。</p><button type="button" class="doc-locate cursor-interaction" data-section="4">定位原文 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></button></div></details>
+          <p class="doc-sample-note">原型展示前 4 个分块</p>
+        </div><div class="doc-chunk-footer" id="ops-doc-selection" aria-live="polite">已入库 · 21 个分块</div>
+      </aside>
+    </div>
+  </section>
+</div>
+<style>
+#ops-doc-prototype{--doc-bg:light-dark(#fff,#18212e);--doc-side:light-dark(#f8fafc,#141d29);--doc-text:light-dark(#243047,#e0e7f1);--doc-muted:light-dark(#748197,#93a2b9);--doc-line:light-dark(#e7ecf3,#2e3c50);--doc-blue:light-dark(#2563eb,#8ab5ff);--doc-soft:light-dark(#eef4ff,#20344f);--doc-green:light-dark(#068267,#75d8bb);color:var(--doc-text);font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;font-size:13px;line-height:1.7;padding:12px 0}
+#ops-doc-prototype *{box-sizing:border-box}#ops-doc-prototype [hidden]{display:none!important}#ops-doc-prototype .doc-window{background:var(--doc-bg);border:1px solid var(--doc-line);border-radius:12px;overflow:hidden;box-shadow:0 12px 36px light-dark(#1e3a5f14,#0003)}
+#ops-doc-prototype h1,#ops-doc-prototype h2,#ops-doc-prototype h3,#ops-doc-prototype p{margin:0}#ops-doc-prototype button{font:inherit;color:inherit}#ops-doc-prototype button:focus-visible,#ops-doc-prototype summary:focus-visible{outline:2px solid var(--doc-blue);outline-offset:2px}#ops-doc-prototype .doc-header{padding:17px 22px 20px;border-bottom:1px solid var(--doc-line)}#ops-doc-prototype .doc-breadcrumb{color:var(--doc-muted);font-size:11px;margin-bottom:14px}#ops-doc-prototype .doc-breadcrumb span{padding:0 8px;opacity:.5}#ops-doc-prototype .doc-title-row,#ops-doc-prototype .doc-title{display:flex;align-items:center;gap:12px}#ops-doc-prototype .doc-title-row{justify-content:space-between;flex-wrap:wrap}#ops-doc-prototype .doc-title{min-width:0}#ops-doc-prototype .doc-title h2{font-size:16px;font-weight:600;overflow-wrap:anywhere}#ops-doc-prototype .doc-file{width:36px;height:42px;border-radius:8px;background:var(--doc-soft);color:var(--doc-blue);display:grid;place-items:center;flex-shrink:0}#ops-doc-prototype .doc-subtitle{font-size:11px;color:var(--doc-muted);margin-top:3px}#ops-doc-prototype .doc-subtitle span{padding:0 6px}#ops-doc-prototype .doc-state{font-size:12px;color:var(--doc-green);white-space:nowrap}
+#ops-doc-prototype .doc-columns{display:grid;grid-template-columns:145px minmax(0,1fr) 205px;height:640px}#ops-doc-prototype .doc-info{padding:20px 16px;background:var(--doc-side);overflow:auto;border-right:1px solid var(--doc-line)}#ops-doc-prototype h3{font-size:12px;font-weight:600}#ops-doc-prototype dl{margin:14px 0 0}#ops-doc-prototype dt{color:var(--doc-muted);font-size:11px;margin:11px 0 3px}#ops-doc-prototype dd{margin:0;overflow-wrap:anywhere;font-size:12px}#ops-doc-prototype .doc-pill{display:inline-block;background:var(--doc-soft);color:var(--doc-blue);padding:1px 7px;border-radius:4px;font-size:11px}#ops-doc-prototype .doc-pill.success{background:light-dark(#eaf8f3,#163c34);color:var(--doc-green)}#ops-doc-prototype .doc-avatar{background:var(--doc-soft);color:var(--doc-blue);border-radius:50%;width:23px;height:23px;display:inline-grid;place-items:center;margin-right:3px}#ops-doc-prototype .doc-divider{height:1px;background:var(--doc-line);margin:19px 0}#ops-doc-prototype .doc-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#ops-doc-prototype .doc-tags span{font-size:11px;border:1px solid var(--doc-line);padding:2px 5px;border-radius:4px;color:var(--doc-muted)}#ops-doc-prototype .doc-paired{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:6px}#ops-doc-prototype .doc-paired dt{margin:0}
+#ops-doc-prototype .doc-reader,#ops-doc-prototype .doc-chunks{display:flex;flex-direction:column;min-width:0;min-height:0}#ops-doc-prototype .doc-toolbar{min-height:53px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--doc-line);flex-wrap:wrap}#ops-doc-prototype .doc-actions{display:flex;align-items:center;gap:6px}#ops-doc-prototype .doc-tabs{display:flex;background:var(--doc-side);border-radius:6px;padding:3px}#ops-doc-prototype .doc-tabs button{border:0;background:transparent;color:var(--doc-muted);border-radius:4px;padding:3px 9px;font-size:11px}#ops-doc-prototype .doc-tabs button.active{background:var(--doc-bg);color:var(--doc-blue);box-shadow:0 1px 4px light-dark(#23344b12,#0002)}#ops-doc-prototype .doc-icon-button{border:0;background:transparent;padding:4px;display:grid;place-items:center;color:var(--doc-muted)}#ops-doc-prototype .doc-icon-button svg{width:16px;height:16px}#ops-doc-prototype .doc-reader-scroll{flex:1;overflow:auto;min-height:0;scroll-behavior:smooth}#ops-doc-prototype .doc-article{padding:27px 26px 48px;max-width:850px;margin:auto}#ops-doc-prototype .doc-kicker{color:var(--doc-muted);font-size:10px;letter-spacing:1.1px;margin-bottom:9px}#ops-doc-prototype h1{font-size:22px;line-height:1.35;font-weight:650;letter-spacing:-.5px}#ops-doc-prototype .doc-lead{color:var(--doc-muted);margin-top:12px;font-size:12px}#ops-doc-prototype .doc-note{display:flex;align-items:flex-start;gap:8px;background:var(--doc-soft);padding:11px 12px;border-radius:6px;margin:20px 0;color:var(--doc-blue);font-size:11px}#ops-doc-prototype .doc-note svg{width:15px;min-width:15px;margin-top:2px}#ops-doc-prototype .doc-section{padding:10px 0 9px;border-radius:4px;scroll-margin-top:20px}#ops-doc-prototype .doc-section h2{font-size:16px;font-weight:600;margin:12px 0 10px}#ops-doc-prototype .doc-section p{font-size:12px;margin:9px 0}#ops-doc-prototype pre{background:var(--doc-side);border:1px solid var(--doc-line);border-radius:6px;padding:13px;margin:13px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.8 ui-monospace,Consolas,monospace}#ops-doc-prototype code{font-family:ui-monospace,Consolas,monospace}#ops-doc-prototype li{font-size:12px;margin:6px 0}#ops-doc-prototype ul{padding-left:19px;margin:12px 0}#ops-doc-prototype li code{background:var(--doc-soft);color:var(--doc-blue);padding:1px 4px;border-radius:3px}#ops-doc-prototype table{border-collapse:collapse;width:100%;font-size:11px;margin:15px 0}#ops-doc-prototype th,#ops-doc-prototype td{padding:9px 5px;border-bottom:1px solid var(--doc-line);text-align:left}#ops-doc-prototype th{color:var(--doc-muted);font-weight:500;background:var(--doc-side)}#ops-doc-prototype .doc-severity{color:light-dark(#c75a31,#ffb080)}#ops-doc-prototype blockquote{margin:15px 0;padding:7px 12px;border-left:3px solid var(--doc-blue);background:var(--doc-soft);font-size:12px}#ops-doc-prototype .doc-source{border:0;background:var(--doc-bg);padding:25px;white-space:pre-wrap;margin:0}#ops-doc-prototype .doc-reader-footer,#ops-doc-prototype .doc-chunk-footer{min-height:35px;padding:8px 16px;border-top:1px solid var(--doc-line);font-size:10px;color:var(--doc-muted);display:flex;justify-content:space-between;gap:6px}
+#ops-doc-prototype .doc-chunks{border-left:1px solid var(--doc-line);background:var(--doc-side)}#ops-doc-prototype .doc-count{margin-left:6px;color:var(--doc-muted);font-weight:400}#ops-doc-prototype .doc-chunk-scroll{overflow:auto;padding:14px 13px;flex:1;min-height:0}#ops-doc-prototype .doc-chunk-intro{font-size:10px;color:var(--doc-muted);margin:0 0 13px}#ops-doc-prototype .doc-chunk{background:var(--doc-bg);border:1px solid var(--doc-line);border-radius:7px;margin-bottom:10px}#ops-doc-prototype .doc-chunk[open]{border-color:light-dark(#b8cffa,#47628b)}#ops-doc-prototype summary{display:flex;align-items:flex-start;gap:8px;padding:12px 10px;list-style:none;font-size:12px}#ops-doc-prototype summary::-webkit-details-marker{display:none}#ops-doc-prototype summary::after{content:'+';color:var(--doc-muted);margin-left:auto}#ops-doc-prototype details[open]>summary::after{content:'−'}#ops-doc-prototype .doc-chunk-num{color:var(--doc-blue);font:11px/1.8 ui-monospace,monospace}#ops-doc-prototype summary small{display:block;font-size:10px;color:var(--doc-muted);margin-top:3px}#ops-doc-prototype .doc-chunk-body{padding:0 12px 12px}#ops-doc-prototype .doc-chunk-body p{font-size:11px;line-height:1.9;color:var(--doc-muted)}#ops-doc-prototype .doc-locate{margin-top:12px;border:0;background:transparent;color:var(--doc-blue);padding:0;display:flex;align-items:center;gap:4px;font-size:11px}#ops-doc-prototype .doc-locate svg{width:12px;height:12px}#ops-doc-prototype .doc-sample-note{font-size:10px;color:var(--doc-muted);text-align:center;padding:9px}#ops-doc-prototype .doc-highlight{background:var(--doc-soft);box-shadow:0 0 0 8px var(--doc-soft)}#ops-doc-prototype .doc-focused .doc-columns{grid-template-columns:145px minmax(0,1fr)}#ops-doc-prototype .doc-focused .doc-chunks{display:none}
+@media(min-width:1000px){#ops-doc-prototype .doc-columns{grid-template-columns:190px minmax(0,1fr) 285px;height:720px}#ops-doc-prototype .doc-article{padding:32px 45px 60px}#ops-doc-prototype .doc-info{padding:22px}#ops-doc-prototype .doc-focused .doc-columns{grid-template-columns:190px minmax(0,1fr)}}
+@media(max-width:620px){#ops-doc-prototype .doc-columns,#ops-doc-prototype .doc-focused .doc-columns{grid-template-columns:1fr;height:auto}#ops-doc-prototype .doc-info{border-right:0;border-bottom:1px solid var(--doc-line)}#ops-doc-prototype .doc-info dl{display:grid;grid-template-columns:100px 1fr;gap:8px;margin-top:10px}#ops-doc-prototype dt{margin:0}#ops-doc-prototype .doc-info .doc-divider,#ops-doc-prototype .doc-info .doc-divider~*{display:none}#ops-doc-prototype .doc-reader-scroll{max-height:520px}#ops-doc-prototype .doc-chunks{border-left:0;border-top:1px solid var(--doc-line)}#ops-doc-prototype .doc-chunk-scroll{max-height:380px}#ops-doc-prototype h1{font-size:20px}#ops-doc-prototype .doc-article{padding:22px}#ops-doc-prototype .doc-header{padding:16px}}
+/* 对齐当前前端的浅色主题：src/style.css 与 src/styles/knowledge.css。 */
+#ops-doc-prototype {
+  color-scheme: light;
+  --doc-bg: #FFFFFF;
+  --doc-side: #F8FAFC;
+  --doc-text: #1E293B;
+  --doc-muted: #64748B;
+  --doc-line: #E5E9F0;
+  --doc-blue: #1E40AF;
+  --doc-soft: #EFF6FF;
+  --doc-green: #059669;
+  --doc-subtle: #94A3B8;
+  --doc-line-light: #EEF1F6;
+  --doc-primary-light: #DBEAFE;
+  --doc-teal: #0D9488;
+  --doc-teal-bg: #F0FDFA;
+  --doc-success-bg: #ECFDF5;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  line-height: 1.6;
+}
+#ops-doc-prototype .doc-window {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FDFEFF 100%);
+  box-shadow: 0 1px 2px rgba(30,64,175,.03), 0 4px 16px rgba(30,64,175,.05);
+}
+#ops-doc-prototype .doc-header { background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFD 100%); }
+#ops-doc-prototype .doc-breadcrumb { color: var(--doc-subtle); font-size: 12px; }
+#ops-doc-prototype .doc-title h2 { font-size: 15px; color: var(--doc-text); }
+#ops-doc-prototype .doc-subtitle { color: var(--doc-muted); font-size: 12px; }
+#ops-doc-prototype .doc-file {
+  background: linear-gradient(135deg, #2563EB 0%, #1E40AF 100%);
+  color: #FFFFFF;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(30,64,175,.16);
+}
+#ops-doc-prototype .doc-file svg { width: 20px; height: 20px; }
+#ops-doc-prototype .doc-state {
+  color: var(--doc-green);
+  background: var(--doc-success-bg);
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+#ops-doc-prototype .doc-info { background: linear-gradient(180deg, #F8FBFF 0%, #F8FAFC 100%); }
+#ops-doc-prototype h3 { color: var(--doc-text); font-size: 13px; font-weight: 600; }
+#ops-doc-prototype dt { color: var(--doc-muted); font-size: 12px; }
+#ops-doc-prototype dd { font-size: 13px; }
+#ops-doc-prototype .doc-pill { background: var(--doc-teal-bg); color: var(--doc-teal); border-radius: 6px; font-size: 12px; padding: 2px 8px; }
+#ops-doc-prototype .doc-pill.success { background: var(--doc-success-bg); color: var(--doc-green); }
+#ops-doc-prototype .doc-avatar { background: var(--doc-primary-light); color: var(--doc-blue); }
+#ops-doc-prototype .doc-tags span { color: var(--doc-muted); background: #FFFFFF; border-color: var(--doc-line); border-radius: 6px; }
+#ops-doc-prototype .doc-divider { background: var(--doc-line-light); }
+#ops-doc-prototype .doc-toolbar { background: #FFFFFF; border-color: var(--doc-line-light); }
+#ops-doc-prototype .doc-tabs { background: transparent; gap: 0; padding: 0; border-radius: 0; }
+#ops-doc-prototype .doc-tabs button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--doc-muted);
+  background: transparent;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+#ops-doc-prototype .doc-tabs button.active { background: transparent; color: var(--doc-blue); border-bottom-color: var(--doc-blue); font-weight: 600; box-shadow: none; }
+#ops-doc-prototype .doc-tabs button:hover { color: var(--doc-blue); background: rgba(30,64,175,.05); }
+#ops-doc-prototype .doc-icon-button { border: 1px solid var(--doc-line); border-radius: 6px; padding: 6px; color: var(--doc-muted); }
+#ops-doc-prototype .doc-icon-button:hover { color: var(--doc-blue); border-color: #93B4F5; background: #EFF6FF; }
+#ops-doc-prototype .doc-reader { background: #FFFFFF; }
+#ops-doc-prototype .doc-kicker { color: var(--doc-subtle); font-size: 11px; letter-spacing: .5px; }
+#ops-doc-prototype h1 { color: var(--doc-text); font-weight: 600; }
+#ops-doc-prototype .doc-lead { color: var(--doc-muted); font-size: 13px; }
+#ops-doc-prototype .doc-note { background: #F8FAFC; color: var(--doc-muted); border: 1px solid var(--doc-line-light); border-radius: 8px; font-size: 12px; }
+#ops-doc-prototype .doc-note svg { color: var(--doc-blue); }
+#ops-doc-prototype .doc-section h2 { color: var(--doc-text); font-size: 15px; }
+#ops-doc-prototype .doc-section p, #ops-doc-prototype li { font-size: 13px; color: var(--doc-text); }
+#ops-doc-prototype pre { background: #F8FAFC; border-color: var(--doc-line); color: var(--doc-text); border-radius: 8px; font-size: 12px; }
+#ops-doc-prototype li code { background: rgba(219,234,254,.5); color: var(--doc-blue); }
+#ops-doc-prototype table { font-size: 12px; }
+#ops-doc-prototype th { background: #F8FAFC; color: var(--doc-muted); }
+#ops-doc-prototype th, #ops-doc-prototype td { border-color: var(--doc-line-light); }
+#ops-doc-prototype .doc-severity { color: #D97706; }
+#ops-doc-prototype blockquote { background: #EFF6FF; border-left-color: var(--doc-blue); color: var(--doc-muted); }
+#ops-doc-prototype .doc-reader-footer, #ops-doc-prototype .doc-chunk-footer { background: #FDFEFF; border-color: var(--doc-line-light); color: var(--doc-subtle); font-size: 11px; }
+#ops-doc-prototype .doc-chunks { background: #F8FAFC; }
+#ops-doc-prototype .doc-chunk-intro { color: var(--doc-muted); font-size: 11px; }
+#ops-doc-prototype .doc-chunk { background: linear-gradient(180deg, #FFFFFF 0%, #FDFEFF 100%); border-color: var(--doc-line); border-radius: 8px; box-shadow: 0 1px 2px rgba(30,64,175,.03); }
+#ops-doc-prototype .doc-chunk[open] { border-color: #BFDBFE; }
+#ops-doc-prototype .doc-chunk[open] > summary { background: #EFF6FF; border-radius: 7px 7px 0 0; }
+#ops-doc-prototype summary { color: var(--doc-text); font-size: 13px; }
+#ops-doc-prototype summary small { font-size: 11px; color: var(--doc-subtle); }
+#ops-doc-prototype .doc-chunk-body { padding-top: 10px; }
+#ops-doc-prototype .doc-chunk-body p { color: var(--doc-muted); font-size: 12px; }
+#ops-doc-prototype .doc-locate { color: var(--doc-blue); font-size: 12px; }
+#ops-doc-prototype .doc-locate:hover { color: #1E3A8A; text-decoration: underline; }
+#ops-doc-prototype .doc-sample-note { color: var(--doc-subtle); font-size: 11px; }
+#ops-doc-prototype .doc-highlight { background: #EFF6FF; box-shadow: 0 0 0 8px #EFF6FF; }
+#ops-doc-prototype * { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.4) transparent; }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('ops-doc-prototype');
+  const preview = root.querySelector('#ops-doc-preview');
+  const source = root.querySelector('#ops-doc-source');
+  const reader = root.querySelector('#ops-doc-reading');
+  const modeLabel = root.querySelector('#ops-doc-mode-label');
+  const selection = root.querySelector('#ops-doc-selection');
+  const saved = window.openai?.widgetState;
+  let mode = saved?.privateContent?.mode || 'preview';
+  let focused = Boolean(saved?.privateContent?.focused);
+  const text = [
+    '# Elasticsearch 运维手册', '',
+    '覆盖集群健康、容量水位与故障处理的日常运维规范。', '',
+    '> 适用版本：Elasticsearch 7.17 与 8.x。变更操作应先评估业务影响，并遵循变更审批流程。', '',
+    '## 1. 集群健康检查', '',
+    '日常巡检先确认集群状态，再检查未分配分片和节点负载。', '',
+    '```http', 'GET /_cluster/health?pretty', 'GET /_cat/nodes?v', 'GET /_cat/shards?v', '```', '',
+    '- `green`：主分片与副本分片均已分配。', '- `yellow`：存在未分配的副本分片。', '- `red`：存在未分配的主分片，需优先排查。', '',
+    '## 2. 强制告警基线', '',
+    '| 检查项 | 触发条件 | 等级 |', '| --- | --- | --- |',
+    '| 集群状态 | 非 green 持续 5 分钟 | P1 |', '| 分片分配 | 存在未分配分片 | P1 |',
+    '| 磁盘水位 | 使用率超过 85% | P2 |', '| 磁盘水位 | 使用率超过 93% | P1 |', '',
+    '## 3. 磁盘与容量治理', '',
+    '优先确认热点节点与索引增长趋势，再评估迁移分片或清理过期数据。', '',
+    '```http', 'GET /_cat/allocation?v', 'GET /_cat/indices?v&s=store.size:desc', '```', '',
+    '> 删除索引前必须确认保留周期与快照状态。', '',
+    '## 4. 写入拒绝排查', '',
+    '结合线程池拒绝数、JVM 堆水位和请求速率，判断写入压力来源。', '',
+    '```http', 'GET /_cat/thread_pool/write?v', 'GET /_nodes/stats/jvm,thread_pool', '```'
+  ].join('\n');
+  source.textContent = text;
+  function persist() {
+    if (window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{design:'左侧基本信息 / 中间原文 / 右侧分块'},privateContent:{mode,focused}}).catch(() => {});
+  }
+  function render() {
+    preview.hidden = mode !== 'preview'; source.hidden = mode !== 'source';
+    modeLabel.textContent = mode === 'preview' ? 'Markdown 预览' : 'Markdown 源码';
+    root.querySelectorAll('[data-mode]').forEach(button => {const selected = button.dataset.mode === mode;button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));});
+    root.querySelector('.doc-window').classList.toggle('doc-focused',focused);
+    const focus = root.querySelector('#ops-doc-focus');
+    focus.setAttribute('aria-pressed',String(focused));focus.setAttribute('aria-label',focused?'显示文档分块':'隐藏分块，专注阅读');
+  }
+  root.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click',() => {mode=button.dataset.mode;reader.scrollTop=0;render();persist();}));
+  root.querySelector('#ops-doc-focus').addEventListener('click',() => {focused=!focused;render();persist();});
+  root.querySelectorAll('[data-section]').forEach(button => button.addEventListener('click',() => {
+    mode='preview';render();root.querySelectorAll('.doc-highlight').forEach(section=>section.classList.remove('doc-highlight'));
+    const target=root.querySelector('#ops-doc-section-'+button.dataset.section);target.classList.add('doc-highlight');
+    reader.scrollTo({top:target.offsetTop-preview.offsetTop-15,behavior:'smooth'});
+    selection.textContent='已定位原文 · 分块 '+button.dataset.section.padStart(2,'0');persist();
+  }));
+  window.addEventListener('openai:set_globals', event => {const state=event.detail?.globals?.widgetState?.privateContent;if(state){mode=state.mode||'preview';focused=Boolean(state.focused);render();}});
+  render();
+})();
+</script>
+
+<style>
+@media(min-width:621px){#ops-doc-prototype .doc-columns{height:max(430px,calc(100vh - 175px))}}
+</style></body></html>
