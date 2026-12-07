@@ -46,12 +46,18 @@ public class ExecutionService {
     private final ObjectMapper mapper;
 
     /**
-     * 由审核通过的可执行建议生成执行记录并完成 dry-run 预检。
+     * 由审核通过的可执行建议生成执行记录（待预览状态）；不触发任何预检。
      * @param recommendationId 来源建议 ID
+     * @param deployMode 部署方式：LOCAL 已支持，CONTAINER / CLOUD 预留未接入
      * @return 执行详情
      */
     @Transactional(rollbackFor = Exception.class)
-    public ExecutionDetail prepareFromRecommendation(String recommendationId) {
+    public ExecutionDetail prepareFromRecommendation(String recommendationId, String deployMode) {
+        String mode = (deployMode == null || deployMode.isBlank()) ? ExecutionStatus.DEPLOY_LOCAL : deployMode;
+        if (!ExecutionStatus.SUPPORTED_DEPLOY_MODES.contains(mode)) {
+            throw new BusinessException(ErrorCode.EXECUTION_DEPLOY_MODE_UNSUPPORTED,
+                    "部署方式 " + mode + " 暂未接入，当前仅支持本机部署（LOCAL）");
+        }
         RecommendationEntity recommendation = visibleRecommendation(recommendationId);
         if (!"APPROVED".equals(recommendation.getStatus())) {
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "建议尚未审核通过，不能进入执行");
@@ -69,6 +75,7 @@ public class ExecutionService {
         execution.setRecommendationId(recommendation.getId());
         execution.setTaskId(recommendation.getTaskId());
         execution.setActionType(recommendation.getActionType());
+        execution.setDeployMode(mode);
         execution.setStatus(ExecutionStatus.PENDING_DRYRUN);
         execution.setSummary(recommendation.getSummary());
         execution.setRootCause(recommendation.getRootCause());
@@ -78,17 +85,32 @@ public class ExecutionService {
         execution.setExecutionToken(UUID.randomUUID().toString().replace("-", ""));
         execution.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
         requireOne(executions.insert(execution));
+        return detail(execution.getId());
+    }
 
+    /**
+     * 生成 dry-run 预览：REDEPLOY 需已登记产物；执行只读预检并落预检、产物校验步骤。
+     * @param executionId 执行记录 ID
+     * @return 更新后的执行详情
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ExecutionDetail dryRun(String executionId) {
+        ExecutionEntity execution = visible(executionId);
+        if (!ExecutionStatus.PENDING_DRYRUN.equals(execution.getStatus())) {
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "仅待预览的记录可生成预览");
+        }
+        if ("REDEPLOY".equals(execution.getActionType())
+                && (execution.getArtifactName() == null || execution.getArtifactName().isBlank())) {
+            throw new BusinessException(ErrorCode.EXECUTION_ARTIFACT_REQUIRED, "重新部署需先上传修复 jar 产物");
+        }
         orchestrator.prepare(execution);
-
-        LocalDateTime dryRunAt = LocalDateTime.now(ZoneOffset.UTC);
         requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                 .eq(ExecutionEntity::getId, execution.getId())
                 .eq(ExecutionEntity::getTenantId, execution.getTenantId())
                 .eq(ExecutionEntity::getStatus, ExecutionStatus.PENDING_DRYRUN)
                 .set(ExecutionEntity::getStatus, ExecutionStatus.DRY_RUN_READY)
-                .set(ExecutionEntity::getDryRunAt, dryRunAt)));
-        return detail(execution.getId());
+                .set(ExecutionEntity::getDryRunAt, LocalDateTime.now(ZoneOffset.UTC))));
+        return detail(executionId);
     }
 
     /**
@@ -103,6 +125,10 @@ public class ExecutionService {
         if (!ExecutionStatus.DRY_RUN_READY.equals(execution.getStatus())) {
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "仅待二次批准的记录可批准");
         }
+        if ("REDEPLOY".equals(execution.getActionType())
+                && (execution.getArtifactName() == null || execution.getArtifactName().isBlank())) {
+            throw new BusinessException(ErrorCode.EXECUTION_ARTIFACT_REQUIRED, "重新部署缺少产物，请先上传修复 jar");
+        }
         String username = requireUsername();
         requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                 .eq(ExecutionEntity::getId, execution.getId())
@@ -116,7 +142,7 @@ public class ExecutionService {
     }
 
     /**
-     * 触发受控执行：编排部署与验证对账；占位适配器不产生真实变更。
+     * 触发受控执行：编排部署与验证对账；本机适配器执行停进程 → 备份 → 替换 → 拉起 → 健康对账。
      * @param executionId 执行记录 ID
      * @return 更新后的执行详情
      */
@@ -141,7 +167,7 @@ public class ExecutionService {
                 .set(ExecutionEntity::getErrorCode, outcome.code())
                 .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
                 .set(ExecutionEntity::getObservationNote,
-                        "观察窗未接入真实定时任务；当前结论基于占位适配器对账。")));
+                        "结论基于本机适配器对账：健康端点 + 运行文件 SHA-256 比对。")));
         return detail(executionId);
     }
 
@@ -192,6 +218,37 @@ public class ExecutionService {
         if (status != null && !status.isBlank()) query.eq(ExecutionEntity::getStatus, status);
         query.orderByDesc(ExecutionEntity::getCreatedAt).orderByDesc(ExecutionEntity::getId).last("LIMIT " + limit);
         return executions.selectList(query).stream().map(this::toSummary).toList();
+    }
+
+    /**
+     * 登记部署产物元数据（由制品上传流程在文件落盘并校验 SHA-256 后调用）。
+     * 仅待预览状态且 REDEPLOY 动作可登记；重复登记以最新一次为准。
+     * @param executionId 执行记录 ID
+     * @param artifactName 产物文件名（白名单字符）
+     * @param size 字节数
+     * @param digest SHA-256 校验值
+     * @param note 版本说明，可选
+     * @return 更新后的执行详情
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ExecutionDetail registerArtifact(String executionId, String artifactName, long size,
+                                            String digest, String note) {
+        ExecutionEntity execution = visible(executionId);
+        if (!"REDEPLOY".equals(execution.getActionType())) {
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "回退类动作不使用上传产物");
+        }
+        if (!ExecutionStatus.PENDING_DRYRUN.equals(execution.getStatus())) {
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "仅待预览的记录可上传产物");
+        }
+        requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, execution.getId())
+                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.PENDING_DRYRUN)
+                .set(ExecutionEntity::getArtifactName, artifactName)
+                .set(ExecutionEntity::getArtifactSize, size)
+                .set(ExecutionEntity::getArtifactDigest, digest)
+                .set(ExecutionEntity::getArtifactNote, note)));
+        return detail(executionId);
     }
 
     /** 同一建议不允许存在非终态执行记录。 */
@@ -255,8 +312,8 @@ public class ExecutionService {
 
     private ExecutionSummary toSummary(ExecutionEntity e) {
         return new ExecutionSummary(e.getId(), e.getServiceId(), e.getRecommendationId(), e.getTaskId(),
-                e.getActionType(), e.getStatus(), e.getSummary(), e.getTargetVersion(), e.getPreparedBy(),
-                e.getApprovedBy(), e.getCreatedAt(), e.getCompletedAt());
+                e.getActionType(), e.getDeployMode(), e.getStatus(), e.getSummary(), e.getTargetVersion(),
+                e.getPreparedBy(), e.getApprovedBy(), e.getCreatedAt(), e.getCompletedAt());
     }
 
     private ExecutionDetail toDetail(ExecutionEntity e) {
@@ -265,7 +322,7 @@ public class ExecutionService {
                 .orderByAsc(ExecutionStepEntity::getStepNo))
                 .stream().map(this::toStepView).toList();
         return new ExecutionDetail(e.getId(), e.getServiceId(), e.getRecommendationId(), e.getTaskId(),
-                e.getActionType(), e.getStatus(), e.getSummary(), e.getRootCause(), e.getLocationType(),
+                e.getActionType(), e.getDeployMode(), e.getStatus(), e.getSummary(), e.getRootCause(), e.getLocationType(),
                 e.getLocationCode(), e.getTargetVersion(), e.getArtifactName(), e.getArtifactSize(),
                 e.getArtifactDigest(), e.getArtifactNote(), e.getPreparedBy(), e.getDryRunAt(),
                 e.getApprovedBy(), e.getApprovedAt(), e.getApproveComment(), e.getObservationNote(),

@@ -24,6 +24,8 @@ public class ExecutionEntity {
     private String taskId;
     /** ROLLBACK 或 REDEPLOY。 */
     private String actionType;
+    /** 部署方式：LOCAL（本机）、CONTAINER / CLOUD（预留，适配器未接入）。 */
+    private String deployMode;
     /** 见 {@link ExecutionStatus}。 */
     private String status;
     private String summary;

@@ -10,6 +10,7 @@ import java.util.List;
  * @param recommendationId 来源建议 ID
  * @param taskId 来源排障任务 ID
  * @param actionType 动作类型
+ * @param deployMode 部署方式：LOCAL、CONTAINER（预留）、CLOUD（预留）
  * @param status 执行状态
  * @param summary 建议说明
  * @param rootCause 根因结论
@@ -31,7 +32,7 @@ import java.util.List;
  * @param steps 编排步骤
  */
 public record ExecutionDetail(String id, String serviceId, String recommendationId, String taskId,
-                              String actionType, String status, String summary, String rootCause,
+                              String actionType, String deployMode, String status, String summary, String rootCause,
                               String locationType, String locationCode, String targetVersion,
                               String artifactName, Long artifactSize, String artifactDigest,
                               String artifactNote, String preparedBy, LocalDateTime dryRunAt,

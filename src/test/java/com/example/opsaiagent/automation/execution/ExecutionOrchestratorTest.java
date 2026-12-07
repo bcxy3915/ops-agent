@@ -19,8 +19,10 @@ import static org.mockito.Mockito.when;
 class ExecutionOrchestratorTest {
 
     private final ExecutionStepMapper steps = mock(ExecutionStepMapper.class);
+    private final ChangeAdapter rollbackAdapter = Mockito.spy(new StubAdapter("ROLLBACK"));
+    private final ChangeAdapter redeployAdapter = Mockito.spy(new StubAdapter("REDEPLOY"));
     private final ExecutionOrchestrator orchestrator = new ExecutionOrchestrator(steps, new ObjectMapper(),
-            List.of(new RollbackPlaceholderAdapter(), new RedeployPlaceholderAdapter()));
+            List.of(rollbackAdapter, redeployAdapter));
 
     private ExecutionEntity execution(String actionType) {
         var e = new ExecutionEntity();
@@ -56,6 +58,20 @@ class ExecutionOrchestratorTest {
     }
 
     /**
+     * 部署步骤失败时不进入验证。
+     * 无入参。
+     */
+    @Test
+    void executeSkipsVerifyOnDeployFailure() {
+        when(steps.insert(any(ExecutionStepEntity.class))).thenReturn(1);
+        Mockito.doReturn(new AdapterResult(false, "DEPLOY_FAILED", "失败", true, List.of()))
+                .when(redeployAdapter).execute(any());
+        var outcome = orchestrator.executeAndVerify(execution("REDEPLOY"));
+        assertThat(outcome.succeeded()).isFalse();
+        Mockito.verify(redeployAdapter, Mockito.never()).verify(any());
+    }
+
+    /**
      * 未绑定适配器的动作类型明确拒绝。
      * 无入参。
      */
@@ -64,5 +80,34 @@ class ExecutionOrchestratorTest {
         assertThatThrownBy(() -> orchestrator.prepare(execution("SCALE_UP")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_ADAPTER_UNBOUND);
+    }
+
+    /** 全通过桩适配器。 */
+    static class StubAdapter implements ChangeAdapter {
+        private final String action;
+
+        StubAdapter(String action) {
+            this.action = action;
+        }
+
+        @Override
+        public String actionType() {
+            return action;
+        }
+
+        @Override
+        public AdapterResult dryRun(ExecutionEntity execution) {
+            return new AdapterResult(true, "STUB_PRECHECK", "通过", true, List.of());
+        }
+
+        @Override
+        public AdapterResult execute(ExecutionEntity execution) {
+            return new AdapterResult(true, "STUB_DEPLOY", "通过", true, List.of());
+        }
+
+        @Override
+        public AdapterResult verify(ExecutionEntity execution) {
+            return new AdapterResult(true, "STUB_VERIFY", "通过", true, List.of());
+        }
     }
 }

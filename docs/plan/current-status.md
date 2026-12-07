@@ -72,6 +72,22 @@
 | 执行服务（建议准入、dry-run 预览、二次批准、受控执行、取消、数据范围查询） | `execution/ExecutionService.java`、`ExecutionController.java`（`/api/agent-executions`，操作权限 `execution:operate`，查看复用 `diagnosis:read`） | 审核页"生成执行记录"入口、详情页批准/执行/取消操作 |
 | 执行迁移表与权限点 | `init-scripts/mysql/migrations/20261207-agent-execution.sql`（已并入 schema.sql/seed.sql，尚未在真实 DB 执行） | 侧边栏"变更执行"菜单（按 `execution:operate` 显隐） |
 
+### 4c. 本机部署与回退真实闭环（2026-12-07 新增，M2.1）
+
+> 边界：本机部署（LOCAL）已全量实现并跑通闭环；容器化（CONTAINER）与云服务器部署（CLOUD）为预留口子——前端可选但禁用、后端返回 1051「部署方式暂未接入」，具体设计见 roadmap.md P5。真实 DB 迁移与端到端联调待测试环境。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 部署方式扩展点（deploy_mode 列 + SUPPORTED_DEPLOY_MODES 白名单，非 LOCAL 拒绝） | `ExecutionEntity.deployMode`、`ExecutionStatus.SUPPORTED_DEPLOY_MODES`、错误码 1051、迁移 `20261207-agent-execution-deploy-mode.sql` | 审核页部署方式弹窗（LOCAL 默认可选，容器/云禁用+「预留」标签）、列表/详情页部署方式标签 |
+| 本机部署目标白名单（服务端配置，API 不传命令路径） | `execution/config/LocalDeployProperties.java`（artifactsDir + targets[serviceId]{baseUrl,workDir,jarName,healthPath,startCommand,健康轮询参数}） | 弹窗说明文案 |
+| jar 制品 API 直传 + 本地制品目录（SHA-256 计算、文件名白名单、防穿越、可重传覆盖） | `execution/ArtifactStore.java`、`ExecutionController POST /{id}/artifact`、`ExecutionService.registerArtifact` | 详情页 PENDING_DRYRUN 状态产物区「上传修复 jar」+ 版本说明弹窗 |
+| prepare 与 dry-run 拆分（生成记录不再自动预检；REDEPLOY 需先传产物） | `ExecutionService.prepareFromRecommendation(recommendationId, deployMode)`、`dryRun(executionId)`、错误码 1052、`POST /{id}/dry-run` | 详情页「生成 dry-run 预览」按钮与产物区引导 |
+| 本机重新部署真实适配器（停进程→备份旧包→替换→拉起→健康轮询→运行文件 SHA-256 对账） | `execution/LocalDeployAdapter.java`（REDEPLOY） | 详情页触发执行确认文案、编排步骤对账表 |
+| 本机回退真实适配器（backups/<serviceId>/ 时间戳快照，targetVersion 前缀匹配，回退前再备份） | `execution/LocalRollbackAdapter.java`（ROLLBACK） | 详情页回退产物说明（历史版本快照） |
+| 本机进程操作器（PID 文件管理、原子替换、ProcessBuilder 直启不经 shell、健康端点轮询） | `execution/LocalProcessOperator.java` | — |
+| 配置示例 | `application.yml` `ops-agent.execution.local.*`（默认 targets 为空，不登记不部署） | — |
+
+
 ### 5. RBAC、安全与横切能力
 
 | 能力 | 后端证据 | 前端证据 |

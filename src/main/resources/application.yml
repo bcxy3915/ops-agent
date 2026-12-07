@@ -73,6 +73,23 @@ ops-agent:
     diagnosis:
       max-rounds: 8
       timeout-seconds: 120
+  # 受控执行：本机部署目标白名单，全部由服务端配置登记，API 不传命令与路径
+  execution:
+    local:
+      # 制品根目录：上传产物与部署备份共用；目录内按执行记录 ID 分组
+      artifacts-dir: ./data/execution-artifacts
+      # 默认不登记任何目标；每个服务一条，服务 ID 须与巡检登记一致
+      targets: {}
+      # targets 示例（接入时按服务登记）：
+      # targets:
+      #   todo-service:
+      #     work-dir: todo-service        # 相对制品根目录，仅白名单字符
+      #     jar-name: app.jar             # 运行 jar 文件名
+      #     health-path: /actuator/health # 相对服务 baseUrl 的健康端点
+      #     start-command: java -jar {jar}
+      #     health-retry-limit: 30
+      #     health-retry-interval-ms: 2000
+      #     health-timeout-ms: 3000
   chat:
     turn:
       # 租约必须大于整轮超时；实例崩溃后到期可由新请求接管

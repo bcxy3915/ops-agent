@@ -87,7 +87,7 @@
   <div class="modal-bd">
     <div class="form-row"><label>产物文件（.jar）</label><input class="input" type="file" accept=".jar" id="artifactFile" style="width:100%"></div>
     <div class="form-row"><label>版本说明（可选）</label><input class="input" id="artifactNote" placeholder="本次修复内容、关联故障编号" style="width:100%"></div>
-    <p class="muted small">原型占位：仅记录文件名、大小与校验值，不连接制品库或部署通道；产物不落盘、不包含任何凭据。</p>
+    <p class="muted small">产物上传后按 SHA-256 校验并登记至制品目录（本机部署：制品目录即版本快照来源）；容器化 / 云部署接入后上传通道不变。</p>
   </div>
   <div class="modal-ft"><button data-close="uploadModal">取消</button><button class="btn btn-primary" id="uploadConfirm">校验并加入预检</button></div>
 </div>
@@ -109,8 +109,22 @@ const STATUS={
   UNKNOWN:{label:'结果未知',cls:'tag-warning'}
 };
 const ACTIONS={ROLLBACK:'回退版本',REDEPLOY:'重新部署'};
+const DEPLOY_MODES={LOCAL:{label:'本机部署',cls:'tag-success'},CONTAINER:{label:'容器化部署',cls:'tag-info'},CLOUD:{label:'云服务器部署',cls:'tag-info'}};
 const DATA=[
-{id:'EX-20261207-001',action:'REDEPLOY',status:'EXECUTING',service:'mall-order',recommendation:'R-20261207-001',task:'TS-20261207-001',requester:'张伟',approver:'王强（部门管理员）',updated:'今天 15:10',summary:'上传修复包 order-service-2.4.1.jar，替换当前 2.4.0；部署后验证下单链路与接口健康。',artifact:{name:'order-service-2.4.1.jar',size:'18.6 MB',sha256:'9f2c…a41e（占位校验值）'},
+{id:'EX-20261207-003',action:'REDEPLOY',status:'PENDING_DRYRUN',deployMode:'LOCAL',service:'todo-service',recommendation:'R-20261207-003',task:'TS-20261207-003',requester:'张伟',approver:'—',updated:'今天 15:32',summary:'上传修复包 todo-service-1.1.0.jar 替换当前 1.0.2；已选择本机部署，等待上传产物并生成 dry-run 预览。',artifact:null,
+ prechecks:null,
+ plan:['预检 Agent：复核部署目标配置、健康端点与磁盘空间（只读）','产物校验 Agent：校验产物文件名、大小与 SHA-256，登记制品','部署 Agent：停旧进程 → 备份旧包 → 替换 → 拉起新进程','验证 Agent：健康端点轮询 + 运行文件校验值比对，进入观察窗'],
+ risk:'风险：替换期间服务短暂不可用；回滚依据：旧包自动备份至制品目录，可生成回退建议。影响范围：todo-service 单服务（本机）。',
+ steps:[
+   {agent:'预检 Agent',action:'只读复核',status:'PENDING',time:'—',note:'等待生成 dry-run 预览'},
+   {agent:'产物校验 Agent',action:'登记产物元数据',status:'PENDING',time:'—',note:'等待上传修复 jar'},
+   {agent:'部署 Agent',action:'本机适配器替换版本',status:'PENDING',time:'—',note:'等待二次批准后触发'},
+   {agent:'验证 Agent',action:'对账与观察窗',status:'PENDING',time:'—',note:'等待执行后启动'}
+ ],
+ recon:[['目标版本','1.1.0','未上传'],['健康端点','UP','UP'],['磁盘空间','≥ 500MB','12.4GB 可用']],
+ verdict:{kind:'watch',text:'尚未预检：REDEPLOY 需先上传修复 jar，再生成 dry-run 预览；批准前不触发任何变更。'},
+ chain:[['建议提交','张伟','今天 15:02'],['建议审核通过','王强（部门管理员）','今天 15:20'],['生成执行记录 · 本机部署','张伟','今天 15:32'],['等待上传产物与 dry-run 预览','—','—']]},
+{id:'EX-20261207-001',action:'REDEPLOY',status:'EXECUTING',deployMode:'LOCAL',service:'mall-order',recommendation:'R-20261207-001',task:'TS-20261207-001',requester:'张伟',approver:'王强（部门管理员）',updated:'今天 15:10',summary:'上传修复包 order-service-2.4.1.jar，替换当前 2.4.0；部署后验证下单链路与接口健康。',artifact:{name:'order-service-2.4.1.jar',size:'18.6 MB',sha256:'9f2c…a41e（占位校验值）'},
  prechecks:[['ok','健康检查：服务 UP，依赖 Redis/DB 连通'],['ok','版本基线：当前 2.4.0，待部署 2.4.1'],['ok','配置一致性：无未纳入版本管理的本地配置差异'],['warn','依赖检查：下游支付网关 P99 偏高，已列入观察项']],
  plan:['预检 Agent：复核健康、版本基线、配置与依赖（只读）','产物校验 Agent：校验产物文件名、大小与校验值，登记产物元数据','部署 Agent：在白名单适配器内替换目标实例版本（测试环境占位，不产生真实变更）','验证 Agent：对账版本/实例数/健康指标，进入 30 分钟观察窗'],
  risk:'风险：替换期间单实例短暂不可用；回滚依据：保留 2.4.0 产物与实例配置，对账失败可触发回退。影响范围：mall-order 单服务，不跨服务变更。',
@@ -123,7 +137,7 @@ const DATA=[
  recon:[['目标版本','2.4.1','2.4.0（待替换）'],['实例数','2','2'],['健康状态','UP','UP'],['下单接口 P99','≤ 300ms','观察中']],
  verdict:{kind:'watch',text:'观察窗进行中：已等待 2 分钟，暂未引入新告警；验证器将在窗口结束后给出最终结论。'},
  chain:[['建议提交','张伟','今天 14:35'],['建议审核通过','王强（部门管理员）','今天 14:52'],['dry-run 预览生成','系统 · 预检通过','今天 15:08'],['执行二次批准','王强（部门管理员）','今天 15:08'],['执行中','部署 Agent','今天 15:09']]},
-{id:'EX-20261207-002',action:'ROLLBACK',status:'DRY_RUN_READY',service:'mall-gateway',recommendation:'R-20261207-002',task:'TS-20261207-002',requester:'李娜',approver:'—',updated:'今天 13:26',summary:'回退网关 1.9.3 至上一稳定版本 1.9.2；dry-run 预览已生成，等待执行二次批准。',artifact:null,
+{id:'EX-20261207-002',action:'ROLLBACK',status:'DRY_RUN_READY',deployMode:'LOCAL',service:'mall-gateway',recommendation:'R-20261207-002',task:'TS-20261207-002',requester:'李娜',approver:'—',updated:'今天 13:26',summary:'回退网关 1.9.3 至上一稳定版本 1.9.2；dry-run 预览已生成，等待执行二次批准。',artifact:null,
  prechecks:[['ok','健康检查：网关 UP，5xx 占比 1.9%'],['ok','版本基线：当前 1.9.3，回退目标 1.9.2 产物可用'],['warn','配置一致性：1.9.3 新增鉴权过滤器配置需随版本一并回退'],['ok','依赖检查：下游服务无阻塞依赖']],
  plan:['预检 Agent：复核健康、可回退版本与配置差异（只读）','部署 Agent：在白名单适配器内回退到 1.9.2（测试环境占位）','验证 Agent：对账版本与 5xx 占比，进入观察窗'],
  risk:'风险：回退会撤销 1.9.3 鉴权过滤器改动；回滚依据：1.9.3 产物与配置快照保留，必要时可重新部署。影响范围：mall-gateway 单服务。',
@@ -135,7 +149,7 @@ const DATA=[
  recon:[['目标版本','1.9.2','1.9.3（当前）'],['实例数','3','3'],['健康状态','UP','UP'],['5xx 占比','≤ 0.5%','1.9%（待回退）']],
  verdict:{kind:'watch',text:'尚未执行：dry-run 预览等待二次批准；批准前不触发任何变更。'},
  chain:[['建议提交','李娜','今天 13:20'],['建议审核通过','王强（部门管理员）','今天 13:24'],['dry-run 预览生成','系统 · 预检通过','今天 13:25'],['等待执行二次批准','—','—']]},
-{id:'EX-20261206-010',action:'REDEPLOY',status:'SUCCEEDED',service:'mall-product',recommendation:'R-20261206-011',task:'TS-20261206-008',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 16:52',summary:'扩容版本重新部署 2 实例；对账实例数 2/2，验证器观察窗 30 分钟内无新增告警。',artifact:{name:'product-service-3.1.0.jar',size:'21.2 MB',sha256:'71bd…0c3f（占位校验值）'},
+{id:'EX-20261206-010',action:'REDEPLOY',status:'SUCCEEDED',deployMode:'LOCAL',service:'mall-product',recommendation:'R-20261206-011',task:'TS-20261206-008',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 16:52',summary:'扩容版本重新部署 2 实例；对账实例数 2/2，验证器观察窗 30 分钟内无新增告警。',artifact:{name:'product-service-3.1.0.jar',size:'21.2 MB',sha256:'71bd…0c3f（占位校验值）'},
  prechecks:[['ok','健康检查：服务 UP'],['ok','版本基线：当前 3.0.9，待部署 3.1.0'],['ok','配置一致性：配置随版本纳入管理'],['ok','依赖检查：下游依赖连通正常']],
  plan:['预检 Agent：只读复核基线与依赖','产物校验 Agent：登记产物元数据','部署 Agent：白名单适配器部署 2 实例（占位）','验证 Agent：对账实例数与健康，观察 30 分钟'],
  risk:'风险：扩容不撤销既有版本；回滚依据：减少实例数即可回收容量。影响范围：mall-product 单服务。',
@@ -148,7 +162,7 @@ const DATA=[
  recon:[['目标版本','3.1.0','3.0.9（已替换）'],['实例数','2','2'],['健康状态','UP','UP'],['连接池等待','≤ 2','0.4']],
  verdict:{kind:'ok',text:'观察窗通过：30 分钟内无新增告警，关键指标回到基线范围。'},
  chain:[['建议提交','张伟','昨天 16:30'],['建议审核通过','王强（部门管理员）','昨天 16:36'],['dry-run 预览生成','系统 · 预检通过','昨天 16:40'],['执行二次批准','王强（部门管理员）','昨天 16:40'],['执行成功 · 验证通过','验证 Agent','昨天 17:12']]},
-{id:'EX-20261206-008',action:'ROLLBACK',status:'FAILED',service:'order-service',recommendation:'R-20261206-009',task:'TS-20261206-005',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 10:41',summary:'回退脚本在对账阶段失败：目标版本实例数与预期不符；已挂起补偿，转人工接管。',artifact:null,
+{id:'EX-20261206-008',action:'ROLLBACK',status:'FAILED',deployMode:'LOCAL',service:'order-service',recommendation:'R-20261206-009',task:'TS-20261206-005',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 10:41',summary:'回退脚本在对账阶段失败：目标版本实例数与预期不符；已挂起补偿，转人工接管。',artifact:null,
  prechecks:[['ok','健康检查：服务 UP'],['warn','版本基线：可回退版本 1.8.7，部分实例仍运行 1.9.0'],['no','配置一致性：存在未纳入管理的本地配置差异']],
  plan:['预检 Agent：复核基线与配置差异','部署 Agent：白名单适配器回退（占位）','验证 Agent：对账实例数与健康'],
  risk:'风险：对账不一致时禁止继续推进；补偿方案：恢复变更前快照并转人工。影响范围：order-service 单服务。',
@@ -166,32 +180,33 @@ function ico(status){return status==='SUCCEEDED'?'✓':status==='FAILED'?'!':sta
 function render(){
  const d=current,st=STATUS[d.status];
  document.getElementById('scenario').innerHTML=DATA.map(x=>`<option value="${x.id}" ${x.id===d.id?'selected':''}>${x.id} · ${x.service} · ${STATUS[x.status].label}</option>`).join('');
- const artifactBlock=d.artifact?`<div class="artifact"><div class="artifact-icon">⬇</div><div class="artifact-meta"><div class="artifact-name">${d.artifact.name}</div><div class="artifact-hash">${d.artifact.size} · ${d.artifact.sha256}</div></div><button class="btn btn-sm" onclick="openUpload()">重新上传</button></div>`:`<div class="artifact"><div class="artifact-icon">⤺</div><div class="artifact-meta"><div class="artifact-name">回退目标版本：${d.task}</div><div class="artifact-hash">回退类动作不部署新产物，使用保留的历史版本快照</div></div></div>`;
- const reconRows=d.recon.map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('');
+ const artifactBlock=d.artifact?`<div class="artifact"><div class="artifact-icon">⬇</div><div class="artifact-meta"><div class="artifact-name">${d.artifact.name}</div><div class="artifact-hash">${d.artifact.size} · ${d.artifact.sha256}</div></div>${d.status==='PENDING_DRYRUN'?`<button class="btn btn-sm" onclick="openUpload()">上传产物</button>`:`<button class="btn btn-sm" onclick="openUpload()">重新上传</button>`}</div>`:`<div class="artifact"><div class="artifact-icon">⤺</div><div class="artifact-meta"><div class="artifact-name">${d.action==='ROLLBACK'?'回退目标版本：'+d.task:'等待上传修复 jar'}</div><div class="artifact-hash">${d.action==='ROLLBACK'?'回退类动作不部署新产物，使用保留的历史版本快照':'REDEPLOY 需上传 .jar 产物（登记文件名 / 大小 / SHA-256）后才能生成预览'}</div></div>${d.action==='REDEPLOY'&&d.status==='PENDING_DRYRUN'?`<button class="btn btn-sm btn-primary" onclick="openUpload()">上传产物</button>`:''}</div>`;
+ const reconRows=(d.recon||[]).map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${r[2]}</td></tr>`).join('');
  const steps=d.steps.map(s=>`<li><span class="step-symbol ${s.status==='RUNNING'?'running':s.status==='FAILED'?'failed':''}">${ico(s.status)}</span><div><strong>${s.agent}</strong> <span class="muted small">· ${s.action}</span><p>${s.note}</p><p class="muted small">${s.time}</p></div></li>`).join('');
  const chain=d.chain.map((c,i)=>{const state=i<d.chain.length-1||d.status!=='EXECUTING'&&d.status!=='DRY_RUN_READY'?'':'current';return `<div class="chain-item"><div class="chain-dot ${c[2]==='—'?'pending':state}">${c[2]==='—'?'○':ico('SUCCEEDED')}</div><div class="chain-body"><div class="chain-title">${c[0]}</div><div class="chain-meta">${c[1]} · ${c[2]}</div></div></div>`;}).join('');
- const checks=d.prechecks.map(p=>`<div class="check-row"><span class="check-ico ${p[0]==='ok'?'ok':p[0]==='warn'?'warn':'no'}">${p[0]==='ok'?'✓':p[0]==='warn'?'!':'×'}</span><span>${p[1]}</span></div>`).join('');
+ const checks=(d.prechecks||[]).map(p=>`<div class="check-row"><span class="check-ico ${p[0]==='ok'?'ok':p[0]==='warn'?'warn':'no'}">${p[0]==='ok'?'✓':p[0]==='warn'?'!':'×'}</span><span>${p[1]}</span></div>`).join('');
  const verdictCls=d.verdict.kind==='ok'?'ok':d.verdict.kind==='bad'?'bad':'watch';
  // 操作按钮按状态显隐
  let actions='';
- if(d.status==='PENDING_DRYRUN')actions=`<button class="btn btn-primary" onclick="toast('原型：生成 dry-run 预览')">生成预览</button>`;
+ if(d.status==='PENDING_DRYRUN')actions=`${d.action==='REDEPLOY'&&!d.artifact?`<button class="btn" onclick="openUpload()">上传产物</button>`:''}<button class="btn btn-primary" onclick="toast('原型：生成 dry-run 只读预检')">生成预览</button><button class="btn" onclick="toast('原型：取消执行')">取消</button>`;
  else if(d.status==='DRY_RUN_READY')actions=`<button class="btn" onclick="toast('原型：取消执行')">取消</button> <button class="btn btn-primary" onclick="toast('原型：二次批准并进入执行')">批准执行</button>`;
  else if(d.status==='EXECUTING'||d.status==='VERIFYING')actions=`<button class="btn" onclick="toast('原型：结果未知时禁止重复触发')">查看观察窗</button>`;
  else if(d.status==='FAILED')actions=`<button class="btn" onclick="toast('原型：转人工接管记录已留痕')">人工接管</button>`;
  else actions=`<span class="muted small">当前状态无可执行操作</span>`;
  document.getElementById('detail').innerHTML=`
  <a class="back" href="executions.html">← 返回变更执行列表</a>
- <div class="status-card"><div class="status-head"><h2>${d.service} <span class="tag tag-info">${ACTIONS[d.action]}</span><span class="tag ${st.cls}">${st.label}</span></h2><span class="muted small">${d.id}</span></div>
+ <div class="status-card"><div class="status-head"><h2>${d.service} <span class="tag tag-info">${ACTIONS[d.action]}</span><span class="tag ${DEPLOY_MODES[d.deployMode]?DEPLOY_MODES[d.deployMode].cls:'tag-info'}">${d.deployMode==='LOCAL'?'本机部署':DEPLOY_MODES[d.deployMode]?DEPLOY_MODES[d.deployMode].label:d.deployMode}</span><span class="tag ${st.cls}">${st.label}</span></h2><span class="muted small">${d.id}</span></div>
  <div class="meta-grid"><div><span>来源建议</span>${d.recommendation}</div><div><span>排障任务</span>${d.task}</div><div><span>发起人</span>${d.requester}</div><div><span>批准人</span>${d.approver}</div></div>
  <p class="summary" style="margin:13px 0 0">${d.summary}</p></div>
 
  <section class="block"><h3>审批与执行链</h3><div class="chain">${chain}</div></section>
 
  <section class="block"><h3>dry-run 预览 <span class="muted small">· 执行前只读预检，不连接目标系统写操作</span></h3>
- <div class="check-list">${checks}</div>
+ ${d.prechecks?`<div class="check-list">${checks}</div>
  <div class="section-title" style="font-size:13px;font-weight:600;margin:14px 0 8px">将执行步骤</div>
  <ol class="plan-steps">${d.plan.map(p=>`<li>${p}</li>`).join('')}</ol>
- <div class="note warn">${d.risk}</div></section>
+ <div class="note warn">${d.risk}</div>`:`<div class="note">尚未生成预览：${d.action==='REDEPLOY'?'先上传修复 jar 产物，再触发 dry-run 只读预检（部署目标配置、健康端点、磁盘空间）':'触发 dry-run 只读预检（部署目标配置、可回退版本、健康端点）'}</div>`}
+ </section>
 
  <section class="block"><h3>部署产物</h3>${artifactBlock}</section>
 
@@ -203,7 +218,7 @@ function render(){
  <section class="block"><h3>验证器与观察窗</h3><div class="verdict ${verdictCls}">${d.verdict.text}</div></section>
 
  <section class="block"><h3>操作</h3><div class="actions">${actions}</div>
- <div class="note">当前适配器为测试环境占位：dry-run、对账与验证结论均为演示留痕；真实回退 / 部署通道对接前，不会产生任何线上变更。</div></section>`;
+ <div class="note">当前为 M2.1 本机部署阶段：dry-run 预检真实读取部署目标配置与健康端点；部署 / 回退在本机白名单适配器内执行（停进程 → 备份 → 替换 → 拉起 → 健康验证）。容器化与云服务器部署为预留口子，选择后提示"待接入"。</div></section>`;
 }
 document.getElementById('scenario').onchange=e=>{current=DATA.find(x=>x.id===e.target.value);render();};
 function openUpload(){document.getElementById('uploadMask').classList.add('show');document.getElementById('uploadModal').classList.add('show');}

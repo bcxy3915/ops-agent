@@ -56,7 +56,10 @@ public enum ErrorCode {
     EXECUTION_NOT_FOUND(1047, "执行记录不存在或不可见"),
     EXECUTION_STATE_INVALID(1048, "执行状态不合法或已被变更"),
     EXECUTION_NOT_APPROVED(1049, "执行尚未通过二次批准"),
-    EXECUTION_ADAPTER_UNBOUND(1050, "对应变更适配器未绑定");
+    EXECUTION_ADAPTER_UNBOUND(1050, "对应变更适配器未绑定"),
+    EXECUTION_DEPLOY_MODE_UNSUPPORTED(1051, "部署方式暂未接入"),
+    EXECUTION_ARTIFACT_REQUIRED(1052, "缺少部署产物"),
+    EXECUTION_TARGET_NOT_CONFIGURED(1053, "服务未配置本机部署目标");
 
     private final int code;
     private final String message;

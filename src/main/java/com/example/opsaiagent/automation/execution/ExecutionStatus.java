@@ -33,6 +33,16 @@ public final class ExecutionStatus {
     /** 可进入执行器的建议动作类型。 */
     public static final Set<String> EXECUTABLE_ACTIONS = Set.of("ROLLBACK", "REDEPLOY");
 
+    /** 本机部署：主机 jar 进程，已支持。 */
+    public static final String DEPLOY_LOCAL = "LOCAL";
+    /** 容器化部署：预留，适配器未接入。 */
+    public static final String DEPLOY_CONTAINER = "CONTAINER";
+    /** 云服务器部署：预留，适配器未接入。 */
+    public static final String DEPLOY_CLOUD = "CLOUD";
+
+    /** 当前已接入适配器的部署方式。 */
+    public static final Set<String> SUPPORTED_DEPLOY_MODES = Set.of(DEPLOY_LOCAL);
+
     /** 终态：不再接收状态推进。 */
     private static final Set<String> TERMINAL = Set.of(SUCCEEDED, FAILED, COMPENSATED, CANCELED, UNKNOWN);
 

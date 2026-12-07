@@ -719,6 +719,7 @@ CREATE TABLE IF NOT EXISTS `ops_agent_execution` (
     `recommendation_id` VARCHAR(32) NOT NULL COMMENT '来源建议 ID',
     `task_id` VARCHAR(32) NOT NULL COMMENT '来源排障任务 ID',
     `action_type` VARCHAR(32) NOT NULL COMMENT 'ROLLBACK 或 REDEPLOY',
+    `deploy_mode` VARCHAR(32) NOT NULL DEFAULT 'LOCAL' COMMENT '部署方式：LOCAL 已支持，CONTAINER / CLOUD 预留',
     `status` VARCHAR(32) NOT NULL COMMENT '执行状态机状态',
     `summary` VARCHAR(2000) NULL COMMENT '建议说明快照',
     `root_cause` VARCHAR(4000) NULL COMMENT '根因结论快照',

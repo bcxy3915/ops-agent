@@ -25,7 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 验证执行准入、状态门槛与二次批准边界，不连接数据库。 */
+/** 验证执行准入、部署方式门槛、产物登记与状态机边界，不连接数据库。 */
 class ExecutionServiceTest {
 
     private final ExecutionMapper executions = mock(ExecutionMapper.class);
@@ -74,9 +74,10 @@ class ExecutionServiceTest {
     /**
      * 构造执行记录。
      * @param status 执行状态
+     * @param actionType 动作类型
      * @return 执行实体
      */
-    private ExecutionEntity execution(String status) {
+    private ExecutionEntity execution(String status, String actionType) {
         var e = new ExecutionEntity();
         e.setId("exec-1");
         e.setTenantId("t1");
@@ -84,31 +85,47 @@ class ExecutionServiceTest {
         e.setServiceId("svc-1");
         e.setRecommendationId("rec-1");
         e.setTaskId("task-1");
-        e.setActionType("ROLLBACK");
+        e.setActionType(actionType);
+        e.setDeployMode(ExecutionStatus.DEPLOY_LOCAL);
         e.setStatus(status);
         e.setExecutionToken("token-1");
         return e;
     }
 
     /**
-     * 已通过的可执行建议生成 dry-run 记录，状态进入待二次批准。
+     * 已通过的可执行建议生成待预览记录，不触发预检。
      * 无入参。
      */
     @Test
-    void prepareCreatesDryRunReadyExecution() {
+    void prepareCreatesPendingDryRunExecution() {
         when(recommendations.selectOne(any())).thenReturn(recommendation("APPROVED", "ROLLBACK"));
         when(executions.selectCount(any())).thenReturn(0L);
         when(executions.insert(any(ExecutionEntity.class))).thenReturn(1);
-        when(executions.update(any(), any())).thenReturn(1);
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.PENDING_DRYRUN, "ROLLBACK"));
         when(steps.selectList(any())).thenReturn(List.of());
-        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.DRY_RUN_READY));
 
         try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::getCurrentUsername).thenReturn("ops-a");
-            var detail = service.prepareFromRecommendation("rec-1");
-            assertThat(detail.status()).isEqualTo(ExecutionStatus.DRY_RUN_READY);
+            var detail = service.prepareFromRecommendation("rec-1", null);
+            assertThat(detail.status()).isEqualTo(ExecutionStatus.PENDING_DRYRUN);
             assertThat(detail.actionType()).isEqualTo("ROLLBACK");
+            assertThat(detail.deployMode()).isEqualTo(ExecutionStatus.DEPLOY_LOCAL);
         }
+        Mockito.verify(orchestrator, Mockito.never()).prepare(any());
+    }
+
+    /**
+     * 容器与云部署为预留方式，生成时即拒绝。
+     * 无入参。
+     */
+    @Test
+    void prepareRejectsReservedDeployMode() {
+        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1", "CONTAINER"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_DEPLOY_MODE_UNSUPPORTED);
+        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1", "CLOUD"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_DEPLOY_MODE_UNSUPPORTED);
     }
 
     /**
@@ -118,7 +135,7 @@ class ExecutionServiceTest {
     @Test
     void prepareRejectsNotApprovedRecommendation() {
         when(recommendations.selectOne(any())).thenReturn(recommendation("PENDING", "ROLLBACK"));
-        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1"))
+        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1", null))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
     }
@@ -130,7 +147,7 @@ class ExecutionServiceTest {
     @Test
     void prepareRejectsNonExecutableAction() {
         when(recommendations.selectOne(any())).thenReturn(recommendation("APPROVED", "SQL_OPTIMIZE"));
-        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1"))
+        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1", null))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
     }
@@ -143,7 +160,83 @@ class ExecutionServiceTest {
     void prepareRejectsDuplicateActiveExecution() {
         when(recommendations.selectOne(any())).thenReturn(recommendation("APPROVED", "ROLLBACK"));
         when(executions.selectCount(any())).thenReturn(1L);
-        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1"))
+        assertThatThrownBy(() -> service.prepareFromRecommendation("rec-1", null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
+    }
+
+    /**
+     * 待预览记录执行 dry-run 后进入待二次批准。
+     * 无入参。
+     */
+    @Test
+    void dryRunTransitionsToReady() {
+        when(executions.selectOne(any()))
+                .thenReturn(execution(ExecutionStatus.PENDING_DRYRUN, "ROLLBACK"))
+                .thenReturn(execution(ExecutionStatus.DRY_RUN_READY, "ROLLBACK"));
+        when(executions.update(any(), any())).thenReturn(1);
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        var detail = service.dryRun("exec-1");
+        assertThat(detail.status()).isEqualTo(ExecutionStatus.DRY_RUN_READY);
+        Mockito.verify(orchestrator).prepare(any());
+    }
+
+    /**
+     * REDEPLOY 未上传产物时不能生成预览。
+     * 无入参。
+     */
+    @Test
+    void dryRunRejectsRedeployWithoutArtifact() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.PENDING_DRYRUN, "REDEPLOY"));
+        assertThatThrownBy(() -> service.dryRun("exec-1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_ARTIFACT_REQUIRED);
+    }
+
+    /**
+     * 非待预览状态不能生成预览。
+     * 无入参。
+     */
+    @Test
+    void dryRunRejectsNonPendingStatus() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.DRY_RUN_READY, "ROLLBACK"));
+        assertThatThrownBy(() -> service.dryRun("exec-1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
+    }
+
+    /**
+     * 上传产物登记元数据后，REDEPLOY 可继续预览。
+     * 无入参。
+     */
+    @Test
+    void registerArtifactForRedeploy() {
+        var pending = execution(ExecutionStatus.PENDING_DRYRUN, "REDEPLOY");
+        var registered = execution(ExecutionStatus.PENDING_DRYRUN, "REDEPLOY");
+        registered.setArtifactName("fix.jar");
+        registered.setArtifactSize(1024L);
+        registered.setArtifactDigest("abc123");
+        registered.setArtifactNote("修复版本");
+        when(executions.selectOne(any()))
+                .thenReturn(pending)
+                .thenReturn(registered);
+        when(executions.update(any(), any())).thenReturn(1);
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        var detail = service.registerArtifact("exec-1", "fix.jar", 1024L, "abc123", "修复版本");
+        assertThat(detail.artifactName()).isEqualTo("fix.jar");
+        assertThat(detail.artifactDigest()).isEqualTo("abc123");
+    }
+
+    /**
+     * 回退类动作不使用上传产物。
+     * 无入参。
+     */
+    @Test
+    void registerArtifactRejectsRollback() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.PENDING_DRYRUN, "ROLLBACK"));
+        assertThatThrownBy(() -> service.registerArtifact("exec-1", "fix.jar", 1024L, "abc123", null))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
     }
@@ -155,8 +248,8 @@ class ExecutionServiceTest {
     @Test
     void approveTransitionsToApproved() {
         when(executions.selectOne(any()))
-                .thenReturn(execution(ExecutionStatus.DRY_RUN_READY))
-                .thenReturn(execution(ExecutionStatus.APPROVED));
+                .thenReturn(execution(ExecutionStatus.DRY_RUN_READY, "ROLLBACK"))
+                .thenReturn(execution(ExecutionStatus.APPROVED, "ROLLBACK"));
         when(executions.update(any(), any())).thenReturn(1);
         when(steps.selectList(any())).thenReturn(List.of());
 
@@ -168,12 +261,24 @@ class ExecutionServiceTest {
     }
 
     /**
+     * REDEPLOY 未登记产物时不能二次批准。
+     * 无入参。
+     */
+    @Test
+    void approveRejectsRedeployWithoutArtifact() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.DRY_RUN_READY, "REDEPLOY"));
+        assertThatThrownBy(() -> service.approve("exec-1", "同意"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_ARTIFACT_REQUIRED);
+    }
+
+    /**
      * 未二次批准的记录不能触发执行。
      * 无入参。
      */
     @Test
     void executeRejectsNotApproved() {
-        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.DRY_RUN_READY));
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.DRY_RUN_READY, "ROLLBACK"));
         assertThatThrownBy(() -> service.execute("exec-1"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_NOT_APPROVED);
@@ -186,8 +291,8 @@ class ExecutionServiceTest {
     @Test
     void executeSucceedsAfterVerification() {
         when(executions.selectOne(any()))
-                .thenReturn(execution(ExecutionStatus.APPROVED))
-                .thenReturn(execution(ExecutionStatus.SUCCEEDED));
+                .thenReturn(execution(ExecutionStatus.APPROVED, "ROLLBACK"))
+                .thenReturn(execution(ExecutionStatus.SUCCEEDED, "ROLLBACK"));
         when(orchestrator.executeAndVerify(any()))
                 .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(true, "VERIFY_PASSED", "对账通过"));
         when(executions.update(any(), any())).thenReturn(1);
@@ -206,7 +311,7 @@ class ExecutionServiceTest {
      */
     @Test
     void cancelRejectsTerminalExecution() {
-        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.SUCCEEDED));
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.SUCCEEDED, "ROLLBACK"));
         assertThatThrownBy(() -> service.cancel("exec-1", "放弃"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
