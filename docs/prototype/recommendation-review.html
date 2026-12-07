@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>建议审核 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .recommendation-wrap{max-width:1100px;margin:0 auto}
+  .page-desc{margin:6px 0 18px;color:var(--text-muted);font-size:13px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;flex-wrap:wrap}
+  .tabs button{border:none;background:none;padding:10px 16px;font-size:14px;color:var(--text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:7px}
+  .tabs button:hover{color:var(--primary)}
+  .tabs button.active{color:var(--primary);font-weight:600;border-bottom-color:var(--primary)}
+  .recommendation-card{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;box-shadow:var(--card-shadow);padding:20px 22px;margin-bottom:16px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .card-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .summary{margin:12px 0 14px;color:var(--text-primary);line-height:1.7}
+  .meta-grid{display:grid;grid-template-columns:repeat(3,minmax(160px,1fr));gap:12px;padding:14px 0;border-top:1px solid var(--border-light);border-bottom:1px solid var(--border-light)}
+  .meta-grid span{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
+  .location{margin:12px 0 0}
+  .location span{color:var(--text-muted);font-size:13px}
+  .location code{background:#f1f5fb;border-radius:4px;padding:2px 7px;font-size:12px;overflow-wrap:anywhere}
+  .root-cause{margin:12px 0 0;border:1px solid var(--border);border-radius:8px}
+  .root-cause summary{padding:10px 14px;cursor:pointer;font-size:13px;color:var(--text-secondary)}
+  .root-cause p{margin:0;padding:0 16px 12px;font-size:13px;color:var(--text-secondary)}
+  .comment{margin:12px 0 0;font-size:13px}
+  .review-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+  .review-actions input{flex:1;min-width:220px;height:34px;border:1px solid var(--border);border-radius:8px;padding:0 12px;font-size:13.5px;outline:none}
+  .hint{display:flex;gap:10px;padding:11px 14px;border-radius:8px;font-size:13px;border:1px solid;margin-bottom:18px}
+  .hint.info{background:#EFF6FF;border-color:#BFDBFE;color:#1E40AF}
+  .hint.conflict{background:#FFFBEB;border-color:#FDE68A;color:#92400E}
+  .hint.noperm{background:var(--danger-bg);border-color:#FECACA;color:#B91C1C}
+  .empty{background:#fafbfe;border:1px solid var(--border);border-radius:8px;padding:34px;text-align:center;color:var(--text-muted)}
+  .footer-note{font-size:12px;color:var(--text-muted);margin-top:18px}
+</style>
+</head>
+<body data-page-id="recommendations">
+<div id="app-root">
+  <main id="main-root">
+    <div class="page">
+      <header class="page-header">
+        <h2>建议审核 <span class="page-sub">多 Agent 排障建议 · 人工复核</span></h2>
+        <div class="header-actions"><button class="btn btn-sm" id="refresh">刷新</button></div>
+      </header>
+      <div class="page-body">
+        <div class="recommendation-wrap">
+          <p class="page-desc">多 Agent 排障产生的修复建议需人工审核；<b>审核通过仅记录认可，系统不会自动执行任何变更</b>。禁止审核自己发起任务产生的建议。</p>
+          <div class="tabs" id="tabs">
+            <button class="active" data-tab="PENDING">待审核 <span class="muted" id="c-pending"></span></button>
+            <button data-tab="APPROVED">已通过</button>
+            <button data-tab="REJECTED">已驳回</button>
+            <button data-tab="ALL">全部</button>
+          </div>
+          <div id="list"></div>
+          <p class="footer-note">以上均为原型示例数据。审核通过仅记录人工认可；自动回退 / 部署执行器属于后续受控执行阶段，需另行审批门禁与验证。</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='recommendations';</script>
+<script src="app.js"></script>
+<script>
+// 状态与建议均为原型演示数据；审核操作只改变本地演示状态，不调用后端。
+const ACTIONS={ROLLBACK:{label:'建议回退版本',cls:'tag-danger'},REDEPLOY:{label:'建议重新部署',cls:'tag-warning'},SCALE_UP:{label:'建议扩容',cls:'tag-warning'},CONFIG_FIX:{label:'建议修复配置',cls:'tag-warning'},SQL_OPTIMIZE:{label:'建议优化 SQL',cls:'tag-warning'}};
+const STATUSES={PENDING:{label:'待审核',cls:'tag-warning'},APPROVED:{label:'已通过',cls:'tag-success'},REJECTED:{label:'已驳回',cls:'tag-info'},EXPIRED:{label:'已过期',cls:'tag-info'}};
+const CONF={HIGH:{label:'置信度 高'},MEDIUM:{label:'置信度 中'},LOW:{label:'置信度 低'}};
+const REVIEW_ROLES=['PLATFORM_ADMIN','TENANT_ADMIN','DEPT_ADMIN'];
+let items=[
+{id:'R-20261207-001',action:'SQL_OPTIMIZE',status:'PENDING',confidence:'HIGH',time:'今天 14:35',summary:'为 t_order.order_no 添加索引，并复核订单列表查询的分页与过滤条件；建议在测试环境验证执行计划后再上线。',locationType:'SQL',locationCode:'select * from t_order where order_no = ?',createdBy:'张伟',rootCause:'订单查询接口 P99 显著升高，SQL 日志指纹分析发现 47 次执行全部超过慢 SQL 阈值，与超时时间窗吻合；缺少 order_no 索引导致全表扫描。',task:'TS-20261207-001'},
+{id:'R-20261207-002',action:'ROLLBACK',status:'PENDING',confidence:'MEDIUM',time:'今天 13:20',summary:'mall-gateway 发布 1.9.3 后错误率上升 6 倍，建议回退至上一稳定版本 1.9.2，并保留现场日志供根因分析。',locationType:'RELEASE',locationCode:'mall-gateway 1.9.3',createdBy:'李娜',rootCause:'发布后 5 分钟内 5xx 占比从 0.3% 升至 1.9%，错误集中在新增的鉴权过滤器；证据指向本次发布引入的回归，未完全排除上游依赖。',task:'TS-20261207-002',conflict:true},
+{id:'R-20261206-011',action:'SCALE_UP',status:'APPROVED',confidence:'HIGH',time:'昨天 16:40',summary:'mall-product 活动期间连接池饱和，建议临时扩容 2 个实例并观察 30 分钟。',locationType:'CAPACITY',locationCode:'mall-product hikari-pool',createdBy:'张伟',reviewedBy:'王强（部门管理员）',comment:'同意，扩容后观察窗口内指标恢复正常。',rootCause:'大促流量为日常 4 倍，连接池等待数持续高位，属于容量不足而非泄漏。',task:'TS-20261206-008'},
+{id:'R-20261206-009',action:'CONFIG_FIX',status:'REJECTED',confidence:'LOW',time:'昨天 10:15',summary:'建议调大 mall-order 连接池上限并缩短回收时间。',locationType:'CONFIG',locationCode:'hikari.maximum-pool-size',createdBy:'张伟',reviewedBy:'王强（部门管理员）',comment:'驳回：排障证据未区分连接泄漏与流量上升，先补数据库侧证据再评估。',rootCause:'连接池等待偶发，证据不足以定位到配置项本身。',task:'TS-20261206-005'}];
+let tab='PENDING',notice=null;
+const canReview=REVIEW_ROLES.includes(currentRole());
+function render(){const list=document.getElementById('list');const cnt=items.filter(i=>i.status==='PENDING').length;document.getElementById('c-pending').textContent=cnt?`(${cnt})`:'';
+let html='';
+if(!canReview)html+=`<div class="hint noperm">当前演示角色没有建议审核权限（需要权限码 recommendation:review）。按钮已禁用，仅可查看。</div>`;
+if(notice==='conflict')html+=`<div class="hint conflict">该建议已被其他审核人处理，列表已自动刷新。请核对最新状态后再操作。</div>`;
+if(notice==='done')html+=`<div class="hint info">审核已提交，状态已更新（原型演示，不写后端）。</div>`;
+const shown=items.filter(i=>tab==='ALL'||i.status===tab);
+if(!shown.length){list.innerHTML=html+`<div class="empty">暂无${tab==='PENDING'?'待审核':''}建议</div>`;return;}
+html+=shown.map(it=>{const a=ACTIONS[it.action]||{label:it.action,cls:'tag-info'},st=STATUSES[it.status]||{label:it.status,cls:'tag-info'},cf=CONF[it.confidence]||{label:it.confidence};return `<section class="recommendation-card"><div class="card-head"><div class="card-title"><span class="tag ${a.cls}">${a.label}</span><span class="tag ${st.cls}">${st.label}</span><span class="tag tag-info">${cf.label}</span></div><span class="muted" style="font-size:12px">${it.time}</span></div><p class="summary">${it.summary}</p><div class="meta-grid"><div><span>定位维度</span>${it.locationType}</div><div><span>发起人</span>${it.createdBy}</div><div><span>审核人</span>${it.reviewedBy||'—'}</div></div><p class="location"><span>定位标识　</span><code>${it.locationCode}</code></p><details class="root-cause"><summary>根因结论 · 源自任务 ${it.task}</summary><p>${it.rootCause}</p></details>${it.comment?`<p class="comment muted">审核意见：${it.comment}</p>`:''}${it.status==='PENDING'?`<div class="review-actions"><input placeholder="审核意见（可选）" data-input="${it.id}" ${canReview?'':'disabled'}><button class="btn btn-danger" data-reject="${it.id}" ${canReview?'':'disabled'}>驳回</button><button class="btn btn-primary" data-approve="${it.id}" ${canReview?'':'disabled'}>通过</button></div>`:''}</section>`;}).join('');
+list.innerHTML=html;}
+document.getElementById('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;notice=null;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));render();};
+document.getElementById('list').onclick=e=>{const ap=e.target.closest('[data-approve]'),rj=e.target.closest('[data-reject]');if(!ap&&!rj)return;const id=(ap||rj).dataset.approve||(ap||rj).dataset.reject;const it=items.find(x=>x.id===id);if(!it)return;
+if(it.conflict){notice='conflict';it.status='APPROVED';it.reviewedBy='李敏（部门管理员）';it.comment='已在另一窗口通过';render();return;}
+const input=document.querySelector(`[data-input="${id}"]`);it.comment=input&&input.value?input.value:(ap?'（无意见）':'（无意见）');it.status=ap?'APPROVED':'REJECTED';it.reviewedBy=canReview?'王强（部门管理员）':'';notice='done';render();};
+document.getElementById('refresh').onclick=()=>{notice=null;render();};
+render();
+</script>
+</body>
+</html>

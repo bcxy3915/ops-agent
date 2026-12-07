@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多 Agent 排障 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .prototype{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#fff;border:1px dashed #c7d4ec;border-radius:10px;padding:12px 16px;margin-bottom:22px}
+  .scenario-control{display:flex;gap:8px;align-items:center;font-size:12px}
+  .scenario-control select{border:1px solid var(--border);border-radius:7px;padding:5px 8px;color:var(--text);max-width:220px}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:20px}
+  .card{background:var(--card-bg);border:1px solid var(--border);border-top:3px solid var(--success);border-radius:12px;box-shadow:var(--card-shadow);overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:9px;padding:20px 20px 9px}
+  .card-head strong{font-size:16px}
+  .url{font-size:12px;color:var(--text-muted);padding:0 20px;overflow-wrap:anywhere}
+  .meta{display:grid;grid-template-columns:1fr 1fr 1fr;padding:20px;gap:12px}
+  .meta label{display:block;font-size:12px;color:var(--text-muted);margin-bottom:5px}
+  .card-foot{padding:11px 20px;border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;background:#fafcff}
+  .hint{margin-top:20px;font-size:12px;color:var(--text-muted)}
+  /* 抽屉 */
+  .backdrop{position:fixed;inset:0;background:#0f172a38;z-index:10;display:flex;justify-content:flex-end}
+  .backdrop[hidden]{display:none}
+  .drawer{width:min(880px,calc(100vw - 64px));height:100dvh;background:#fff;display:flex;flex-direction:column;box-shadow:-8px 0 40px #0f172a12;animation:slide .18s ease}
+  .drawer-head{padding:21px 26px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:13px}
+  .drawer-head h2{font-size:18px;margin:0}
+  .close{margin-left:auto;border:0;font-size:24px;line-height:1;padding:4px 8px;color:#64748b;background:none;cursor:pointer}
+  .drawer-body{padding:24px 26px;overflow:auto;flex:1}
+  .drawer-foot{padding:15px 26px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .service-strip{display:flex;gap:12px;align-items:center;margin-bottom:20px}
+  .service-icon{width:42px;height:42px;border-radius:9px;background:var(--primary-light);color:var(--primary);display:grid;place-items:center;font-size:23px}
+  .service-strip strong{font-size:16px}
+  .section-title{font-size:14px;font-weight:600;margin:23px 0 12px}
+  .result-card{border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:18px}
+  .result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .result-heading strong{font-size:15px}
+  .result-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:15px;padding-top:14px;border-top:1px solid var(--border-light)}
+  .result-meta span{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
+  .summary-card{padding:17px 19px;background:#fafbfe;border:1px solid var(--border);border-radius:10px}
+  .confidence-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .root-cause{margin:8px 0;font-weight:600}
+  .location span{color:var(--text-muted);font-size:13px}
+  .location code{background:#f1f5fb;border-radius:4px;padding:2px 7px;font-size:12px}
+  .citations{margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .e-ref{border:0;padding:0 4px;color:var(--primary);font-size:12px;background:#edf2fc;border-radius:3px;cursor:pointer}
+  .summary-card p{margin:9px 0}
+  .recommendation-card{padding:17px 19px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px}
+  .recommendation-heading{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .steps{list-style:none;margin:0;padding:0}
+  .steps li{display:flex;gap:12px;padding:0 0 18px}
+  .step-symbol{width:22px;height:22px;flex-shrink:0;line-height:22px;text-align:center;color:var(--success);background:var(--success-bg);border-radius:50%;font-size:12px}
+  .step-symbol.failed{color:var(--warning);background:var(--warning-bg)}
+  .steps li>div{flex:1;border-left:1px solid #dbe4f1;padding:0 0 4px 14px;margin-left:-11px}
+  .steps li:last-child>div{border-left-color:transparent}
+  .steps strong{font-size:13px}
+  .steps p{margin:4px 0 0;font-size:12px}
+  .agent-group{margin:6px 0 2px;font-size:11px;color:#7c8db5;font-weight:600;letter-spacing:.5px}
+  .ev{border:1px solid var(--border);border-radius:8px;margin-bottom:9px}
+  .ev summary{padding:12px 14px;cursor:pointer;font-size:13px;display:list-item;list-style-position:inside}
+  .ev-content{padding:0 16px 14px;font-size:12px;color:#526075}
+  .ev pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fc;padding:12px;border-radius:5px;font:12px/1.7 Consolas,monospace;margin-bottom:0}
+  .note{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:11px 14px;color:#48618b;font-size:13px;margin:18px 0}
+  .report-note{font-size:12px;color:var(--text-muted);margin-top:20px}
+  .spinner{border:3px solid #DBEAFE;border-top-color:var(--primary);width:34px;height:34px;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 18px}
+  .waiting{text-align:center;padding:48px 18px}
+  .waiting h3{font-size:16px;margin:0 0 10px}
+  .subtle{background:#fafbfe;border:1px solid var(--border);border-radius:8px;padding:18px;color:var(--text-muted)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes slide{from{transform:translateX(20px);opacity:.5}to{transform:translateX(0);opacity:1}}
+  @media(max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(200px,1fr))}}
+  @media(max-width:700px){.grid{grid-template-columns:1fr}.drawer{width:100vw}.result-meta{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-page-id="services">
+<div id="app-root">
+  <main id="main-root">
+    <div class="page">
+      <header class="page-header">
+        <h2>多 Agent 排障 <span class="page-sub">SQL · 日志 · 指标 · 探针 并行取证</span></h2>
+        <div class="header-actions"><a class="btn btn-sm" href="services.html">← 返回服务管理</a></div>
+      </header>
+      <div class="page-body">
+        <div class="prototype">
+          <span><b>交互原型 v1</b><span class="muted"> · 示例数据，未连接真实服务与模型</span></span>
+          <div class="scenario-control"><label for="scenario">演示场景</label><select id="scenario"><option value="sqlslow">定位慢 SQL · 建议 SQL 优化</option><option value="manual">证据不足 · 转人工排查</option><option value="healthy">未发现异常</option><option value="error">任务失败 · 结果待确认</option></select></div>
+        </div>
+        <div class="grid" id="cards"></div>
+        <p class="hint">服务卡片提供「多 Agent 排障」入口：SQL / 日志 / 指标 / 探针四类专家并行取证，模型综合证据给出根因结论与建议；全程只读，不修改任何服务。</p>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="backdrop" id="backdrop" hidden><section class="drawer" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="drawer-head"><h2 id="dialog-title">多 Agent 排障</h2><span class="tag tag-primary">只读取证 · 无变更动作</span><button class="close" id="close" aria-label="关闭排障抽屉">×</button></header><div class="drawer-body" id="content"></div><footer class="drawer-foot" id="footer"></footer></section></div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='services';</script>
+<script src="app.js"></script>
+<script>
+// 全部状态与结果均为原型演示：不调用后端、不模拟真实模型推理，专家步骤为固定示例。
+const services=[{name:'mall-order',owner:'张伟',env:'test',url:'http://localhost:8082',status:'UP'},{name:'mall-product',owner:'李娜',env:'test',url:'http://localhost:8083',status:'UP'},{name:'mall-gateway',owner:'张伟',env:'dev',url:'http://localhost:8080',status:'UP'}];
+const $=id=>document.getElementById(id);let chosen=services[0],phase='ready',timer=null,lastFocus=null;let activeScenario='sqlslow';
+function cards(){$('cards').innerHTML=services.map((s,i)=>`<article class="card"><div class="card-head"><strong>${s.name}</strong><span class="tag tag-success">● ${s.status}</span></div><div class="url">↗ ${s.url}</div><div class="meta"><div><label>负责人</label>${s.owner}</div><div><label>环境</label><span class="tag tag-info">${s.env}</span></div><div><label>最后检查</label>刚刚</div></div><div class="card-foot"><button class="btn-text" data-open="${i}">✦ 多 Agent 排障</button><span class="muted" style="font-size:12px">SQL · 日志 · 指标 · 探针</span></div></article>`).join('');}
+function serviceStrip(){return `<div class="service-strip"><div class="service-icon">▤</div><div><strong>${chosen.name}</strong> <span class="tag tag-info">${chosen.env}</span><div class="muted small">应用运维组 · 负责人 ${chosen.owner}</div></div></div>`;}
+function open(index){lastFocus=document.activeElement;chosen=services[index];phase='ready';$('backdrop').hidden=false;render();$('close').focus();}
+function close(){if(phase==='running')return;$('backdrop').hidden=true;lastFocus?.focus();}
+function locate(id){const target=$(id);if(target){target.open=true;target.scrollIntoView({behavior:'smooth',block:'center'});}}
+function render(){const content=$('content'),footer=$('footer');$('close').disabled=phase==='running';
+if(phase==='ready'){content.innerHTML=serviceStrip()+`<div class="section-title">排障范围</div><div class="note" style="margin-top:0">与单 Agent 自主诊断不同：排障由编排器调度 <b>SQL / 日志 / 指标 / 探针</b> 四类取证专家并行收集证据，再由根因决策模型基于全部证据给出结论。全程只读。</div><div class="section-title">执行流程</div><p class="muted">① 健康基线巡检（异常则继续，健康则短路结束）→ ② 四类专家并行取证 → ③ 证据汇总与上下文预算裁剪 → ④ 根因决策（置信度 / 定位 / 建议）→ ⑤ 生成建议（可执行建议进入人工审核）。</p><p class="muted small">证据不足时结论必须标记 INSUFFICIENT 并转人工排查；任何专家失败不中断整体排障，仅记录证据缺口。</p>`;footer.innerHTML=`<span class="muted small">已绑定目标 · ${chosen.name}</span><div><button id="cancel">取消</button> <button class="btn btn-primary" id="start">开始排障</button></div>`;$('start').onclick=start;$('cancel').onclick=close;}
+else if(phase==='running'){content.innerHTML=serviceStrip()+`<div class="waiting" role="status" aria-live="polite"><div class="spinner"></div><h3>多 Agent 排障执行中</h3><p class="muted">SQL 专家解析日志指纹 · 日志专家截取错误窗口 · 指标专家对比基线 · 探针专家验证核心链路</p><p class="muted small">完整报告将在排障完成后展示，请稍候。</p></div><div class="note">请保持当前页面打开。排障为只读操作，不会修改任何服务。</div>`;footer.innerHTML=`<span class="muted small">原型演示 · 约 3 秒后展示示例报告</span><button disabled>取证中…</button>`;}
+else{const s=activeScenario;
+if(s==='error'){content.innerHTML=serviceStrip()+`<div class="result-card"><div class="result-heading"><strong>排障任务执行失败</strong><span class="tag tag-danger">执行失败</span></div><p class="muted small" style="margin-top:8px">错误码 DIAG_MODEL_TIMEOUT · 今天 15:02</p><p class="muted">模型或工具调用超时导致任务终止，已保留部分取证证据，未生成根因结论。</p><p class="muted small">可稍后重新发起排障；已有证据不会丢失，可在历史任务中查看。</p></div><div class="subtle">演示状态：失败场景不推断根因，仅保留证据。</div>`;footer.innerHTML=`<span class="muted small">任务失败 · 证据已保留</span><div><button id="finish">关闭</button> <button class="btn btn-primary" id="again">重新排障</button></div>`;$('finish').onclick=close;$('again').onclick=()=>{phase='ready';render();};return;}
+if(s==='healthy'){content.innerHTML=serviceStrip()+`<div class="result-card"><div class="result-heading"><strong>多 Agent 排障报告</strong><span class="tag tag-success">执行完成</span></div><div class="muted small" style="margin-top:8px">任务 TS-20261207-003 · 今天 14:32 · 发起人 张伟</div><div class="result-meta"><div><span>取证专家</span>SQL · 日志 · 指标 · 探针</div><div><span>执行范围</span>只读取证，无变更动作</div><div><span>任务状态</span><span class="tag tag-success">完成</span></div></div></div><div class="section-title">根因结论</div><div class="summary-card"><div class="confidence-row"><span class="tag tag-success">置信度 中</span><span class="tag tag-success">未发现异常</span></div><p class="root-cause">四类证据均未发现异常：SQL 无慢查询指纹，错误日志无新增，指标在基线范围内，探针链路正常。</p><div class="citations"><span class="muted small">证据链：</span><button class="e-ref" onclick="locate('e0')">e0</button><button class="e-ref" onclick="locate('e1')">e1</button><button class="e-ref" onclick="locate('e2')">e2</button><button class="e-ref" onclick="locate('e3')">e3</button></div><p class="muted small">仅覆盖已绑定的数据源与探针，不表示所有业务路径均已验证。</p></div><div class="section-title">取证步骤 <span class="muted small">· 4 个专家动作 · 并行执行</span></div><ol class="steps"><li><span class="step-symbol">✓</span><div><strong>基线巡检</strong><p class="muted">健康 UP，未触发异常规则 <button class="e-ref" onclick="locate('e0')">e0</button></p></div></li><li><span class="step-symbol">✓</span><div><div class="agent-group">SQL 分析专家</div><strong>SQL 日志指纹分析</strong><p class="muted">无慢查询、无异常指纹 <button class="e-ref" onclick="locate('e1')">e1</button></p></div></li><li><span class="step-symbol">✓</span><div><div class="agent-group">指标专家</div><strong>指标基线对比</strong><p class="muted">全部指标在基线范围内 <button class="e-ref" onclick="locate('e2')">e2</button></p></div></li><li><span class="step-symbol">✓</span><div><div class="agent-group">探针专家</div><strong>核心链路探活</strong><p class="muted">下单 / 支付探针全部通过 <button class="e-ref" onclick="locate('e3')">e3</button></p></div></li></ol><p class="muted small">未生成修复建议（无异常）。</p>`;footer.innerHTML=`<span class="muted small">报告已保存 · 示例任务</span><div><button id="finish">关闭</button> <button class="btn btn-primary" id="again">再次排障</button></div>`;$('finish').onclick=close;$('again').onclick=()=>{phase='ready';render();};return;}
+const manual=s==='manual';
+content.innerHTML=serviceStrip()+`<div class="result-card"><div class="result-heading"><strong>多 Agent 排障报告</strong><span class="tag ${manual?'tag-warning':'tag-success'}">${manual?'需人工处理':'执行完成'}</span></div><div class="muted small" style="margin-top:8px">任务 TS-20261207-00${manual?'2':'1'} · 今天 ${manual?'14:58':'14:32'} · 发起人 张伟</div><div class="result-meta"><div><span>取证专家</span>${manual?'日志 · 指标':'SQL · 日志 · 指标'}</div><div><span>执行范围</span>只读取证，无变更动作</div><div><span>任务状态</span><span class="tag ${manual?'tag-warning':'tag-success'}">${manual?'转人工':'完成'}</span></div></div></div>
+<div class="section-title">根因结论</div><div class="summary-card"><div class="confidence-row"><span class="tag ${manual?'tag-warning':'tag-danger'}">置信度 ${manual?'低':'高'}</span>${manual?'<span class="tag tag-info">定位不明</span>':'<span class="tag tag-danger">定位：SQL</span>'}</div><p class="root-cause">${manual?'已观察到接口 P99 上升与零星超时，但 SQL 日志源不可读、错误日志窗口存在缺口，无法区分慢查询、连接泄漏或依赖阻塞。':'订单查询接口 P99 显著升高，SQL 日志分析发现订单列表查询指纹执行 47 次、平均耗时 2.3s 且全部超过慢 SQL 阈值，与超时时间窗吻合；缺少 order_no 索引导致全表扫描。'}</p>${manual?'':`<p class="location"><span>定位：</span><code>select * from t_order where order_no = ?</code></p>`}<div class="citations"><span class="muted small">证据链：</span><button class="e-ref" onclick="locate('e0')">e0</button><button class="e-ref" onclick="locate('e1')">e1</button>${manual?'':'<button class="e-ref" onclick="locate(\'e2\')">e2</button>'}</div><p class="muted small">${manual?'局限：SQL 日志源未绑定、错误日志仅截取到部分窗口。':'局限：未复现执行计划，全表扫描结论基于慢 SQL 统计与表结构推断。'}</p><p class="muted small">停止原因：${manual?'INSUFFICIENT · 证据不足，禁止臆断根因':'CONCLUDED · 证据充分，形成结论'}。</p></div>
+${manual?'':`<div class="section-title">修复建议 <span class="muted small">· 需人工审核，系统不会自动执行</span></div><div class="recommendation-card"><div class="recommendation-heading"><span class="tag tag-warning">建议优化 SQL</span><span class="muted small">置信度 高</span></div><p>为 t_order.order_no 添加索引，并复核订单列表查询的分页与过滤条件；建议在测试环境验证执行计划后再上线。</p><p class="muted small">审核通过仅记录人工认可，当前版本不包含自动回退、部署或任何变更执行器。</p></div>`}
+<div class="section-title">取证步骤 <span class="muted small">· ${manual?'2':'4'} 个专家动作 · 并行执行</span></div><ol class="steps"><li><span class="step-symbol">✓</span><div><strong>基线巡检</strong><p class="muted">健康 UP；${manual?'接口 P99 高于基线':'订单查询接口 P99 达 2.4s，触发异常规则'} <button class="e-ref" onclick="locate('e0')">e0</button></p></div></li><li><span class="step-symbol ${manual?'failed':''}">✓</span><div><div class="agent-group">SQL 分析专家</div><strong>SQL 日志指纹分析</strong><p class="muted">${manual?'SQL 日志源不可用，记录证据缺口 <span class="tag tag-warning">失败</span>':'聚合出 1 个慢 SQL 指纹，47 次执行全部超阈值 <button class="e-ref" onclick="locate(\'e1\')">e1</button>'}</p></div></li>${manual?'':`<li><span class="step-symbol">✓</span><div><div class="agent-group">日志取证专家</div><strong>错误日志窗口截取</strong><p class="muted">超时时间窗内 12 条 getConnection 超时，与慢 SQL 窗口吻合 <button class="e-ref" onclick="locate('e2')">e2</button></p></div></li><li><span class="step-symbol">✓</span><div><div class="agent-group">指标专家</div><strong>指标基线对比</strong><p class="muted">连接池等待数高于基线 8 倍 <button class="e-ref" onclick="locate('e3')">e3</button></p></div></li>`}</ol>
+<div class="section-title">证据详情</div>
+<details class="ev" id="e0"><summary><span class="tag tag-info">e0</span> 基线巡检 <span class="muted small">· 结构化观测</span></summary><div class="ev-content">来源：实时巡检 · 示例采集时间 14:32:01<pre>health: UP
+orderQueryP99Baseline: 180ms
+orderQueryP99Current: ${manual?'890ms':'2400ms'}
+status: ANOMALY_DETECTED</pre></div></details>
+<details class="ev" id="e1"><summary><span class="tag tag-info">e1</span> SQL 分析专家 · 指纹聚合 <span class="muted small">· ${manual?'不可用':'确定性解析，不经模型'}</span></summary><div class="ev-content">来源：mybatis-sql.log · 尾部 256KiB · 字面量已归一<pre>${manual?'status: UNAVAILABLE\nreason: LOG_SOURCE_NOT_BOUND':'fingerprint: select * from t_order where order_no = ?\nexecutions: 47\nmaxDurationMs: 3100\navgDurationMs: 2300\nslow: true\nerror: 0\nlastSeenAt: 14:31:58'}</pre></div></details>
+${manual?'':`<details class="ev" id="e2"><summary><span class="tag tag-info">e2</span> 日志取证专家 · 错误窗口 <span class="muted small">· 已脱敏</span></summary><div class="ev-content">来源：mall-main.log · 有界截取 · 已脱敏<pre>14:31:40 WARN  getConnection timeout after 30000ms
+14:31:42 WARN  getConnection timeout after 30000ms
+…(共 12 条，与慢 SQL 时间窗吻合)</pre></div></details><details class="ev" id="e3"><summary><span class="tag tag-info">e3</span> 指标专家 · 基线对比 <span class="muted small">· 5 分钟窗口</span></summary><div class="ev-content">指标：hikariPending · 相邻窗口对比<pre>基线窗口：14:22—14:27，均值 0
+当前窗口：14:27—14:32，均值 6.8
+status: ABOVE_BASELINE</pre></div></details>`}
+<p class="report-note">以上均为原型示例数据。排障完成不等于故障恢复，本功能只读取证；建议动作需人工审核后才可能进入后续受控执行流程。</p>`;
+footer.innerHTML=`<span class="muted small">报告已保存 · ${manual?'建议进入人工排查':'可执行建议已生成，等待人工审核'}</span><div><button id="finish">关闭</button> <button class="btn btn-primary" id="again">再次排障</button></div>`;$('finish').onclick=close;$('again').onclick=()=>{phase='ready';render();};}}
+function start(){activeScenario=$('scenario').value;phase='running';render();timer=setTimeout(()=>{phase='done';render();},3000);}
+$('cards').onclick=e=>{const launch=e.target.closest('[data-open]');if(launch)open(Number(launch.dataset.open));};$('close').onclick=close;$('backdrop').onclick=e=>{if(e.target===$('backdrop'))close();};document.addEventListener('keydown',e=>{if($('backdrop').hidden)return;if(e.key==='Escape')close();});cards();
+</script>
+</body>
+</html>

@@ -35,6 +35,8 @@ npx serve .
 | `channels.html` | 通知渠道 | `/admin/channels`、`NotificationChannels.vue` | 已落地；权限码 `notification:manage` |
 | `audit.html` | 审计日志 | `/admin/audit`、`AuditLog.vue` | 已落地；权限码 `audit:read` |
 | `service-diagnosis.html` | 服务自主诊断抽屉 | 服务管理页诊断抽屉、`api/agent-tasks.js` | 部分落地；任务状态、证据缺口与异常场景待按后端契约联调 |
+| `troubleshoot-report.html` | 多 Agent 排障抽屉 | 服务管理操作列「排障」入口、`TroubleshootReportView.vue`、诊断抽屉 troubleshoot 模式 | 已落地（M1）；真实模型联调待测试环境 |
+| `recommendation-review.html` | 建议审核工作台 | `/admin/recommendations`、`views/admin/recommendations/RecommendationReview.vue` | 已落地（M1）；权限码 `recommendation:review`，端到端联调待测试环境；菜单对平台/企业/部门管理员可见 |
 | `service-diagnosis-v1-preview.png` | 诊断原型截图 | — | 设计参考 |
 | `service-diagnosis-frontend-20261111.png` | 前端诊断抽屉参考截图 | — | 设计参考 |
 
@@ -44,9 +46,9 @@ npx serve .
 
 | 演示角色 | 原型可见菜单 |
 | --- | --- |
-| 平台管理员 | 租户管理、服务管理、告警中心、知识库、审计日志 |
-| 企业管理员 | 部门树、用户管理、角色权限、服务、告警、知识库、审核工作台、通知渠道、审计 |
-| 部门管理员 | 部门树、用户管理、服务、告警、知识库、审核工作台 |
+| 平台管理员 | 租户管理、服务管理、告警中心、知识库、建议审核、审计日志 |
+| 企业管理员 | 部门树、用户管理、角色权限、服务、告警、知识库、审核工作台、建议审核、通知渠道、审计 |
+| 部门管理员 | 部门树、用户管理、服务、告警、知识库、审核工作台、建议审核 |
 | 运维工程师 | 服务、告警、知识库 |
 | 只读成员 | 服务、告警、知识库（只读） |
 
@@ -60,6 +62,12 @@ npx serve .
 4. **权限矩阵**：角色权限 → 查看不同角色的权限点差异。
 5. **多租户**：切换平台管理员 → 租户管理 → 查看企业审核模式与四眼原则。
 6. **服务诊断**：`service-diagnosis.html` 演示健康、异常、证据不足、结果待确认四类示例状态。
+7. **多 Agent 排障**：`troubleshoot-report.html` 演示慢 SQL 定位（含建议生成）、证据不足转人工、未发现异常、任务失败四类场景；证据链角标可跳转到对应证据详情。
+8. **建议审核**：`recommendation-review.html` 演示待审核/已通过/已驳回列表、通过/驳回操作、并发冲突提示（审核已被他人处理时自动刷新）与无权限角色禁用按钮。
+
+## 原型先行约定
+
+后续开发如有新增页面或重大交互改造，**先在本目录补充原型（HTML+CSS+JS 静态演示），评审通过后再开发正式页面**；原型与正式页面的差异在页面清单"落地状态"列中维护。
 
 ## 说明
 

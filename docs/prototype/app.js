@@ -32,7 +32,8 @@ const ADMIN_NAV = [
     group: '监控运维',
     items: [
       { file: 'services.html', key: 'services', label: '服务管理', icon: 'server', roles: ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'DEPT_ADMIN', 'CONTRIBUTOR', 'VIEWER'] },
-      { file: 'alerts.html', key: 'alerts', label: '告警中心', icon: 'bell', badge: 3, roles: ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'DEPT_ADMIN', 'CONTRIBUTOR', 'VIEWER'] }
+      { file: 'alerts.html', key: 'alerts', label: '告警中心', icon: 'bell', badge: 3, roles: ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'DEPT_ADMIN', 'CONTRIBUTOR', 'VIEWER'] },
+      { file: 'recommendation-review.html', key: 'recommendations', label: '建议审核', icon: 'review', roles: ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'DEPT_ADMIN'] }
     ]
   },
   {
@@ -77,7 +78,8 @@ const ICONS = {
   building: '<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>',
   tree: '<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="8.5" y="15" width="7" height="6" rx="1"/><path d="M6.5 11v2h11v-2M12 13v2"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12 21 2M16 7l3 3M18 5l3 3"/>',
-  check: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'
+  check: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  review: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>'
 };
 
 function svg(name) {
