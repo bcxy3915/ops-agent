@@ -49,7 +49,10 @@ public enum ErrorCode {
     CHAT_TURN_BUSY(1040, "会话正在回答"),
     CHAT_TURN_EXPIRED(1041, "问答轮次已失效"),
     AGENT_TASK_NOT_FOUND(1042, "任务不存在或不可见"),
-    AGENT_TASK_STATE_INVALID(1043, "任务执行状态已变化");
+    AGENT_TASK_STATE_INVALID(1043, "任务执行状态已变化"),
+    RECOMMENDATION_NOT_FOUND(1044, "建议不存在或不可见"),
+    RECOMMENDATION_STATE_INVALID(1045, "建议审核状态不合法"),
+    RECOMMENDATION_SELF_APPROVAL(1046, "建议生成人与审核人不能相同");
 
     private final int code;
     private final String message;

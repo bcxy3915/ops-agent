@@ -36,20 +36,19 @@ class RecursiveBoundarySplitterTest {
     // ==================== 句子与行切分基础 ====================
 
     @Test
-    @DisplayName("splitSentences：句终符号后、空白前断开，空白保留下一句头部")
+    @DisplayName("splitSentences：句终符号后断开，空白保留下一句头部")
     void splitSentences_basic() {
         List<String> sentences = RecursiveBoundarySplitter.splitSentences("第一句。\n第二句！结尾无空白");
 
-        assertThat(sentences).containsExactly("第一句。", "\n第二句！结尾无空白");
+        assertThat(sentences).containsExactly("第一句。", "\n第二句！", "结尾无空白");
     }
 
     @Test
-    @DisplayName("splitSentences：冒号不作为切分点")
+    @DisplayName("splitSentences：冒号不作为切分点，中文句号直接断开")
     void splitSentences_colonNotBoundary() {
         List<String> sentences = RecursiveBoundarySplitter.splitSentences("配置项：值说明。第二项：值。");
 
-        assertThat(sentences).hasSize(1);
-        assertThat(sentences.get(0)).isEqualTo("配置项：值说明。第二项：值。");
+        assertThat(sentences).containsExactly("配置项：值说明。", "第二项：值。");
     }
 
     @Test

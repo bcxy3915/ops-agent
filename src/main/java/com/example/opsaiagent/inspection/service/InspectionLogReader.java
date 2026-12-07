@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 /** 仅从绑定文件读取末尾 256 KiB，不扫描目录、不执行命令、不回传原始路径。 */
@@ -49,6 +50,23 @@ public class InspectionLogReader {
      */
     public LogEvidenceReport read(String serviceId, String sourceId, Source source,
                                    long start, long end, int limit) {
+        return read(serviceId, sourceId, source, start, end, limit,
+                (level, message) -> "WARN".equals(level) || "ERROR".equals(level));
+    }
+
+    /**
+     * 按自定义行过滤器读取已授权日志，文件访问约束与脱敏流程保持一致。
+     * @param serviceId 已授权服务 ID
+     * @param sourceId 已绑定日志源
+     * @param source 固定文件定义
+     * @param start 查询起点，包含
+     * @param end 查询终点，不包含
+     * @param limit 输出条数上限，调用方保证 1～200
+     * @param filter 级别与消息的组合过滤条件，消息先脱敏后判定
+     * @return 脱敏后的证据，读取失败时返回无原始异常内容的失败原因
+     */
+    LogEvidenceReport read(String serviceId, String sourceId, Source source,
+                           long start, long end, int limit, BiPredicate<String, String> filter) {
         try {
             Path configuredRoot = Path.of(source.getRoot());
             if (!configuredRoot.isAbsolute()) {
@@ -128,7 +146,7 @@ public class InspectionLogReader {
                     continue;
                 }
                 if (entry.timestamp() >= start && entry.timestamp() < end
-                        && ("WARN".equals(entry.level()) || "ERROR".equals(entry.level()))) {
+                        && filter.test(entry.level(), entry.message())) {
                     String message = redactor.redact(entry.message());
                     if (message.length() > MAX_MESSAGE_CHARS) {
                         message = message.substring(0, MAX_MESSAGE_CHARS);

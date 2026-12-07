@@ -48,6 +48,18 @@
 | 自主诊断任务创建、详情与最近任务查询 | `automation/controller/AgentTaskController.java`、`automation/diagnosis/AutonomousDiagnosisService.java` | 服务诊断抽屉/报告回看 |
 | 有界 ReAct 诊断循环、最大轮次与超时预算 | `automation/diagnosis/DiagnosisLoop.java`、`DiagnosisAgent.java`、`application.yml` `ops-agent.inspection.diagnosis` | 诊断完成报告示例 |
 
+### 4a. 多 Agent 排障编排与建议人工审核（2026-12-07 新增，M1）
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| SQL 日志确定性分析（指纹聚合、慢 SQL、异常配对，不经模型） | `inspection/service/SqlLogAnalyzer.java`、`inspection/dto/SqlAnalysisReport.java`、`inspection/config/SqlAnalysisProperties.java` | 报告中的 SQL 专家分组展示 |
+| 多 Agent 并行取证（SQL/日志/指标/探针四类专家，虚拟线程池，单专家失败不中断） | `automation/troubleshoot/EvidenceCollector.java` | `TroubleshootReportView.vue` 按专家分组的取证步骤 |
+| 编排器（健康基线短路→并行取证→上下文预算→模型决策→枚举/证据引用校验→失败转 NEEDS_MANUAL） | `automation/troubleshoot/TroubleshootOrchestrator.java` | 根因结论卡、置信度、定位标识 |
+| 根因决策 Agent（LangChain4j AiService，证据不足必须 INSUFFICIENT，只引用给定证据） | `automation/troubleshoot/RootCauseAgent.java`、`TroubleshootAgentConfig.java` | 证据链引用跳转 |
+| 排障任务入口与持久化（TROUBLESHOOT 任务类型 + TROUBLESHOOT_REPORT 证据） | `AgentTaskController.java` POST `/api/agent-tasks/services/{serviceId}/troubleshoot`（权限 `service:read`+`diagnosis:trigger`，限流 3/60s） | 服务卡片"多 Agent 排障"入口、诊断抽屉双模式 |
+| 建议生成与人工审核（状态机 PENDING/APPROVED/REJECTED/EXPIRED，条件更新防并发，禁止自审） | `automation/recommendation/RecommendationService.java`、`RecommendationController.java`（`/api/agent-recommendations`，审核权限 `recommendation:review`） | `RecommendationReview.vue` 审核工作台 |
+| 建议持久化表 | `init-scripts/mysql/migrations/20261207-agent-recommendation.sql`（已并入 schema.sql/seed.sql，尚未在真实 DB 执行） | — |
+
 ### 5. RBAC、安全与横切能力
 
 | 能力 | 后端证据 | 前端证据 |
@@ -72,8 +84,8 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 并行专家取证、独立验证器、故障观察窗与自动补偿。
-- 版本化 ActionPlan/Runbook 草案、策略引擎、审批流、dry-run 变更预览。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）、独立验证器、故障观察窗与自动补偿。
+- 版本化 ActionPlan/Runbook 草案、策略引擎、审批流、dry-run 变更预览；当前仅有单条建议的 APPROVED/REJECTED 审核，审核通过不触发任何执行。
 - 部署、重启、回滚、配置变更等写操作执行器；任意 Shell、自由 URL 探测或凭据写入。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
 - MCP 外部工具生态接入、自动巡检计划编排、容量预测与变更风险评估。
@@ -83,6 +95,9 @@
 
 ## 四、测试与质量现状
 
-- 本次未执行 `mvn test`、`npm test` 或构建命令，因此不填写通过用例数、覆盖率和 CI 状态。
-- 旧文档中出现的测试数量来自历史验证记录，不能作为当前代码基线；下次开发前应重新运行并记录：后端单元/集成测试、真实 MySQL/ES 集成测试、前端单测与构建结果。
-- 需要重点补测：权限数据范围边界、知识删除/不可见、ES 故障重试、诊断证据不足/失败、告警静默/维护窗口、任务状态并发与旧令牌隔离。
+- 2026-12-07（M1 交付时）：后端专项测试通过——SQL 分析器 4 用例、排障编排器 6 用例、建议服务 4 用例；前端 `npm run build` 通过、`npm test` 81/81 通过（含 ServiceDiagnosisDrawer 11 个既有行为合同用例）。
+- 2026-12-07 修复两处预先存在的测试基线问题（均与 M1 无关，属历史遗留）：
+  - `AiProviderConfigurationTest`：提交 `045d9c9` 引入 `ConversationQueryRewriter` 后测试夹具未同步注册该 mock bean，已补注册修复。
+  - `RecursiveBoundarySplitterTest`：提交 `c4fed67` 有意改为"中文句终标点直接断开"但测试断言未同步，已按实现意图更新断言。
+- 尚未执行真实中间件集成验收：MySQL/ES/Redis 全链路、排障接口真实模型调用、审核面板端到端联调待测试环境执行。
+- 需要重点补测：权限数据范围边界、知识删除/不可见、ES 故障重试、告警静默/维护窗口、任务状态并发与旧令牌隔离。

@@ -2,6 +2,7 @@ package com.example.opsaiagent.automation.dto;
 
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,16 +39,18 @@ public record AgentTaskDetail(String id, String serviceId, String taskType, Stri
     }
 
     /**
-     * 首版实时巡检证据视图；后续工具以明确类型扩展。
+     * 证据视图；报告字段按证据类型一一对应，其余为空。
      * @param id 证据 ID
      * @param stepId 归属步骤 ID
      * @param evidenceType 证据类型
      * @param observedAt 采集时间，UTC
      * @param report 原结构化巡检报告
      * @param diagnosisReport 独立诊断报告，非诊断证据时为空
+     * @param troubleshootReport 多 Agent 排障报告，非排障证据时为空
      */
     public record Evidence(String id, String stepId, String evidenceType,
                            LocalDateTime observedAt, InspectionReport report,
-                           AutonomousDiagnosisReport diagnosisReport) {
+                           AutonomousDiagnosisReport diagnosisReport,
+                           TroubleshootReport troubleshootReport) {
     }
 }

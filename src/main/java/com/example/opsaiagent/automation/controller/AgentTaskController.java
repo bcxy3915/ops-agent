@@ -6,6 +6,7 @@ import com.example.opsaiagent.automation.dto.AgentTaskSummary;
 import com.example.opsaiagent.automation.service.AgentTaskQueryService;
 import com.example.opsaiagent.automation.service.InspectionTaskService;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
 import com.example.opsaiagent.common.api.ApiResponse;
 import com.example.opsaiagent.ratelimit.annotation.RateLimit;
 import io.swagger.v3.oas.annotations.Operation;
@@ -28,6 +29,21 @@ public class AgentTaskController {
     private final InspectionTaskService inspections;
     private final AgentTaskQueryService queries;
     private final AutonomousDiagnosisService diagnoses;
+    private final TroubleshootService troubleshoots;
+
+    /**
+     * 创建多 Agent 并行排障任务：SQL/日志/指标/探针取证 + 根因综合 + 建议。
+     * @param serviceId 已登记服务 ID
+     * @return 任务、取证步骤与排障证据
+     */
+    @Operation(summary = "创建并执行多 Agent 只读排障")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:trigger')")
+    @RateLimit(key = "troubleshoot", limit = 3, period = 60, dimension = RateLimit.Dimension.USER)
+    @AuditLog(operation = "MULTI_AGENT_TROUBLESHOOT", description = "执行多 Agent 只读排障")
+    @PostMapping("/services/{serviceId}/troubleshoot")
+    public ApiResponse<AgentTaskDetail> troubleshoot(@PathVariable String serviceId) {
+        return ApiResponse.success(troubleshoots.troubleshoot(serviceId));
+    }
 
     /**
      * 创建持久化有界自主诊断任务，不允许部署或修改目标。

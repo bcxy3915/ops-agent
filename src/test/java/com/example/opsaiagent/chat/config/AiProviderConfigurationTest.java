@@ -36,6 +36,7 @@ class AiProviderConfigurationTest {
             .withBean(KnowledgeRetrievalService.class, () -> mock(KnowledgeRetrievalService.class))
             .withBean(KnowledgeHitLogService.class, () -> mock(KnowledgeHitLogService.class))
             .withBean(HybridRetriever.class, () -> mock(HybridRetriever.class))
+            .withBean(ConversationQueryRewriter.class, () -> mock(ConversationQueryRewriter.class))
             .withBean(HealthCheckTools.class, () -> mock(HealthCheckTools.class))
             .withBean(MetricQueryTools.class, () -> mock(MetricQueryTools.class))
             .withBean(MetricDiscoveryTools.class, () -> mock(MetricDiscoveryTools.class))

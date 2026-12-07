@@ -14,6 +14,7 @@ import com.example.opsaiagent.exception.BusinessException;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
 import com.example.opsaiagent.inspection.service.InspectionService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
 import com.example.opsaiagent.rbac.service.DataScope;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -106,13 +107,19 @@ public class AgentTaskQueryService {
         try {
             if ("DIAGNOSIS_REPORT".equals(item.getEvidenceType())) {
                 return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
-                        item.getObservedAt(), null, mapper.readValue(item.getPayload(), AutonomousDiagnosisReport.class));
+                        item.getObservedAt(), null,
+                        mapper.readValue(item.getPayload(), AutonomousDiagnosisReport.class), null);
+            }
+            if ("TROUBLESHOOT_REPORT".equals(item.getEvidenceType())) {
+                return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
+                        item.getObservedAt(), null, null,
+                        mapper.readValue(item.getPayload(), TroubleshootReport.class));
             }
             if (!"INSPECTION_REPORT".equals(item.getEvidenceType())) {
                 throw new BusinessException(ErrorCode.AGENT_TASK_STATE_INVALID);
             }
             return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
-                    item.getObservedAt(), mapper.readValue(item.getPayload(), InspectionReport.class), null);
+                    item.getObservedAt(), mapper.readValue(item.getPayload(), InspectionReport.class), null, null);
         } catch (JsonProcessingException invalidEvidence) {
             throw new BusinessException(ErrorCode.AGENT_TASK_STATE_INVALID, "任务证据格式无效");
         }
