@@ -37,6 +37,8 @@ npx serve .
 | `service-diagnosis.html` | 服务自主诊断抽屉 | 服务管理页诊断抽屉、`api/agent-tasks.js` | 部分落地；任务状态、证据缺口与异常场景待按后端契约联调 |
 | `troubleshoot-report.html` | 多 Agent 排障抽屉 | 服务管理操作列「排障」入口、`TroubleshootReportView.vue`、诊断抽屉 troubleshoot 模式 | 已落地（M1）；真实模型联调待测试环境 |
 | `recommendation-review.html` | 建议审核工作台 | `/admin/recommendations`、`views/admin/recommendations/RecommendationReview.vue` | 已落地（M1）；权限码 `recommendation:review`，端到端联调待测试环境；菜单对平台/企业/部门管理员可见 |
+| `executions.html` | 变更执行记录列表 | `/admin/executions`、执行列表 Vue（M2 待开发） | 原型阶段（M2）；状态 Tab、来源建议关联、执行中/待批准/成功/失败场景；菜单对平台/企业/部门管理员可见 |
+| `execution-detail.html` | 执行详情与编排对账 | 执行详情 Vue（M2 待开发） | 原型阶段（M2）；审批执行链、dry-run 预览、产物/回退快照、编排步骤时间线、对账表、验证观察窗、产物上传弹窗 |
 | `service-diagnosis-v1-preview.png` | 诊断原型截图 | — | 设计参考 |
 | `service-diagnosis-frontend-20261111.png` | 前端诊断抽屉参考截图 | — | 设计参考 |
 
@@ -46,9 +48,9 @@ npx serve .
 
 | 演示角色 | 原型可见菜单 |
 | --- | --- |
-| 平台管理员 | 租户管理、服务管理、告警中心、知识库、建议审核、审计日志 |
-| 企业管理员 | 部门树、用户管理、角色权限、服务、告警、知识库、审核工作台、建议审核、通知渠道、审计 |
-| 部门管理员 | 部门树、用户管理、服务、告警、知识库、审核工作台、建议审核 |
+| 平台管理员 | 租户管理、服务管理、告警中心、知识库、建议审核、变更执行、审计日志 |
+| 企业管理员 | 部门树、用户管理、角色权限、服务、告警、知识库、审核工作台、建议审核、变更执行、通知渠道、审计 |
+| 部门管理员 | 部门树、用户管理、服务、告警、知识库、审核工作台、建议审核、变更执行 |
 | 运维工程师 | 服务、告警、知识库 |
 | 只读成员 | 服务、告警、知识库（只读） |
 
@@ -64,6 +66,7 @@ npx serve .
 6. **服务诊断**：`service-diagnosis.html` 演示健康、异常、证据不足、结果待确认四类示例状态。
 7. **多 Agent 排障**：`troubleshoot-report.html` 演示慢 SQL 定位（含建议生成）、证据不足转人工、未发现异常、任务失败四类场景；证据链角标可跳转到对应证据详情。
 8. **建议审核**：`recommendation-review.html` 演示待审核/已通过/已驳回列表、通过/驳回操作、并发冲突提示（审核已被他人处理时自动刷新）与无权限角色禁用按钮。
+9. **变更执行**：`executions.html` 按状态 Tab 查看受控变更记录；`execution-detail.html` 演示执行中/待二次批准/成功/失败转人工四类场景，含 dry-run 预检预览、编排步骤时间线、预期 vs 实际对账、验证观察窗结论与产物上传/回退快照说明。
 
 ## 原型先行约定
 

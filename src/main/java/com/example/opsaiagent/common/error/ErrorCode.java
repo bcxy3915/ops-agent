@@ -52,7 +52,11 @@ public enum ErrorCode {
     AGENT_TASK_STATE_INVALID(1043, "任务执行状态已变化"),
     RECOMMENDATION_NOT_FOUND(1044, "建议不存在或不可见"),
     RECOMMENDATION_STATE_INVALID(1045, "建议审核状态不合法"),
-    RECOMMENDATION_SELF_APPROVAL(1046, "建议生成人与审核人不能相同");
+    RECOMMENDATION_SELF_APPROVAL(1046, "建议生成人与审核人不能相同"),
+    EXECUTION_NOT_FOUND(1047, "执行记录不存在或不可见"),
+    EXECUTION_STATE_INVALID(1048, "执行状态不合法或已被变更"),
+    EXECUTION_NOT_APPROVED(1049, "执行尚未通过二次批准"),
+    EXECUTION_ADAPTER_UNBOUND(1050, "对应变更适配器未绑定");
 
     private final int code;
     private final String message;

@@ -60,6 +60,18 @@
 | 建议生成与人工审核（状态机 PENDING/APPROVED/REJECTED/EXPIRED，条件更新防并发，禁止自审） | `automation/recommendation/RecommendationService.java`、`RecommendationController.java`（`/api/agent-recommendations`，审核权限 `recommendation:review`） | `RecommendationReview.vue` 审核工作台 |
 | 建议持久化表 | `init-scripts/mysql/migrations/20261207-agent-recommendation.sql`（已并入 schema.sql/seed.sql，尚未在真实 DB 执行） | — |
 
+### 4b. 受控执行框架与占位适配器（2026-12-07 新增，M2 骨架）
+
+> 边界：当前适配器为测试环境占位，`execute` 不产生真实变更；不开放自由 Shell、自由 URL 或凭据写入。真实部署/回退通道对接前，以下能力仅为框架与留痕骨架。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 执行记录与编排步骤持久化（状态机 PENDING_DRYRUN/DRY_RUN_READY/APPROVED/EXECUTING/VERIFYING/SUCCEEDED/FAILED/COMPENSATING/COMPENSATED/CANCELED/UNKNOWN） | `automation/execution/ExecutionEntity.java`、`ExecutionStepEntity.java`、`ExecutionStatus.java` | `ExecutionList.vue` 状态分组列表、`ExecutionDetail.vue` 步骤时间线与对账表 |
+| 适配器白名单契约与占位实现（ROLLBACK / REDEPLOY，未绑定真实通道） | `execution/ChangeAdapter.java`、`RollbackPlaceholderAdapter.java`、`RedeployPlaceholderAdapter.java` | 详情页产物/快照区与占位结论说明 |
+| 编排器（预检 → 产物校验 → 部署适配器 → 验证对账，步骤顺序落库） | `execution/ExecutionOrchestrator.java` | 编排步骤时间线、核对项预期/实际对照 |
+| 执行服务（建议准入、dry-run 预览、二次批准、受控执行、取消、数据范围查询） | `execution/ExecutionService.java`、`ExecutionController.java`（`/api/agent-executions`，操作权限 `execution:operate`，查看复用 `diagnosis:read`） | 审核页"生成执行记录"入口、详情页批准/执行/取消操作 |
+| 执行迁移表与权限点 | `init-scripts/mysql/migrations/20261207-agent-execution.sql`（已并入 schema.sql/seed.sql，尚未在真实 DB 执行） | 侧边栏"变更执行"菜单（按 `execution:operate` 显隐） |
+
 ### 5. RBAC、安全与横切能力
 
 | 能力 | 后端证据 | 前端证据 |
@@ -79,14 +91,15 @@
 | 异步告警增强诊断 | 告警事件、快照、诊断记录存在；诊断任务当前以同步等待接口为主 | 需评估慢模型是否阻塞基础通知；明确后台任务状态、轮询/推送与结果关联 |
 | 知识 ES 投递监控 | 投影、任务、重试和墓碑机制存在 | 需补充积压、失败、404 删除、索引重建与权限投影延迟的运维看板/告警 |
 | 通知渠道真实发送 | 邮件/Webhook 渠道与记录存在 | 本次未验证真实邮件投递、Webhook 鉴权、限流与重复通知；需测试环境验收 |
+| 受控执行真实通道对接 | 执行状态机、编排、对账步骤与二次批准框架已落地；适配器为占位 | 需确认目标服务部署方式、jar 上传通道（API 直传或制品库）、回退版本存储位置；对接后补真实预检/对账/健康观测 |
 
 ## 三、未落地能力
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）、独立验证器、故障观察窗与自动补偿。
-- 版本化 ActionPlan/Runbook 草案、策略引擎、审批流、dry-run 变更预览；当前仅有单条建议的 APPROVED/REJECTED 审核，审核通过不触发任何执行。
-- 部署、重启、回滚、配置变更等写操作执行器；任意 Shell、自由 URL 探测或凭据写入。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）；独立于编排的故障观察窗定时任务与自动补偿（补偿状态枚举与 UI 预留，未实现自动触发）。
+- 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
+- 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
 - MCP 外部工具生态接入、自动巡检计划编排、容量预测与变更风险评估。
 - 生产级高可用、备份恢复、密钥轮换、多实例一致性验证；当前 Compose 仅面向本地开发。
@@ -95,6 +108,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-07（M2 骨架交付时）：后端执行服务 8 用例、编排器 3 用例通过；后端全量回归 165 个测试类 Failures 0 / Errors 0；前端 `npm run build` 通过、`npm test` 81/81 通过。
 - 2026-12-07（M1 交付时）：后端专项测试通过——SQL 分析器 4 用例、排障编排器 6 用例、建议服务 4 用例；前端 `npm run build` 通过、`npm test` 81/81 通过（含 ServiceDiagnosisDrawer 11 个既有行为合同用例）。
 - 2026-12-07 修复两处预先存在的测试基线问题（均与 M1 无关，属历史遗留）：
   - `AiProviderConfigurationTest`：提交 `045d9c9` 引入 `ConversationQueryRewriter` 后测试夹具未同步注册该 mock bean，已补注册修复。

@@ -1,0 +1,53 @@
+package com.example.opsaiagent.automation.execution;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+/**
+ * 受控变更执行记录。
+ * 只有人工审核通过、且动作类型为 ROLLBACK / REDEPLOY 的建议才能进入执行器；
+ * 适配器当前为测试环境占位，不产生真实变更。
+ */
+@Data
+@TableName("ops_agent_execution")
+public class ExecutionEntity {
+    @TableId(type = IdType.INPUT)
+    private String id;
+    private String tenantId;
+    private Long deptId;
+    private String serviceId;
+    private String recommendationId;
+    private String taskId;
+    /** ROLLBACK 或 REDEPLOY。 */
+    private String actionType;
+    /** 见 {@link ExecutionStatus}。 */
+    private String status;
+    private String summary;
+    private String rootCause;
+    private String locationType;
+    private String locationCode;
+    /** REDEPLOY 产物元数据；ROLLBACK 记录目标版本快照说明。 */
+    private String artifactName;
+    private Long artifactSize;
+    private String artifactDigest;
+    private String artifactNote;
+    private String targetVersion;
+    private String preparedBy;
+    private LocalDateTime dryRunAt;
+    private String approvedBy;
+    private LocalDateTime approvedAt;
+    private String approveComment;
+    private String executedBy;
+    private LocalDateTime startedAt;
+    private LocalDateTime completedAt;
+    private String errorCode;
+    /** 验证器观察窗结论占位，不接入真实定时观察任务。 */
+    private String observationNote;
+    /** 当前执行随机令牌，禁止通过 API 返回。 */
+    private String executionToken;
+    private LocalDateTime createdAt;
+}

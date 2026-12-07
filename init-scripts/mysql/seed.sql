@@ -78,6 +78,7 @@ VALUES
     ('diagnosis:read',      '诊断查看',      'diagnosis'),
     ('diagnosis:trigger',   '诊断触发',      'diagnosis'),
     ('recommendation:review', '建议审核',    'recommendation'),
+    ('execution:operate',    '变更执行操作', 'execution'),
     ('notification:manage', '通知渠道管理',  'notification'),
     ('maintenance:manage',  '维护窗口管理',  'maintenance'),
     ('oncall:manage',       '值班管理',      'oncall'),
@@ -101,6 +102,8 @@ UNION ALL
 SELECT 'PLATFORM_ADMIN', 'diagnosis:read'
 UNION ALL
 SELECT 'PLATFORM_ADMIN', 'recommendation:review'
+UNION ALL
+SELECT 'PLATFORM_ADMIN', 'execution:operate'
 UNION ALL
 SELECT 'PLATFORM_ADMIN', 'user:read'
 UNION ALL
@@ -146,6 +149,8 @@ SELECT 'TENANT_ADMIN', 'diagnosis:trigger'
 UNION ALL
 SELECT 'TENANT_ADMIN', 'recommendation:review'
 UNION ALL
+SELECT 'TENANT_ADMIN', 'execution:operate'
+UNION ALL
 SELECT 'TENANT_ADMIN', 'notification:manage'
 UNION ALL
 SELECT 'TENANT_ADMIN', 'maintenance:manage'
@@ -183,6 +188,8 @@ UNION ALL
 SELECT 'DEPT_ADMIN', 'diagnosis:trigger'
 UNION ALL
 SELECT 'DEPT_ADMIN', 'recommendation:review'
+UNION ALL
+SELECT 'DEPT_ADMIN', 'execution:operate'
 UNION ALL
 SELECT 'DEPT_ADMIN', 'maintenance:manage'
 UNION ALL

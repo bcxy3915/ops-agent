@@ -22,9 +22,17 @@
 | 证据字段 | 证据表保存结构化脱敏 JSON；前端抽屉按步骤展示证据引用 | 核对证据类型、缺失证据、部分失败、日志不可用等场景的字段结构 |
 | 取消/刷新 | 当前接口为同步等待；原型提示当前版本不支持中途停止 | 确认是否已有后台任务状态恢复能力；未实现部分在 UI 文案中明确限制 |
 
-## 3. 数据脚本与初始化
+## 2b. 受控执行对接待确认（M2）
 
-- 核对 `init-scripts/mysql/schema.sql` 是否包含 `ops_agent_task`、`ops_agent_step`、`ops_agent_evidence` 三张表；迁移脚本 `20261111-agent-task-persistence.sql` 仅用于已有环境补齐。
+| 问题 | 当前观察 | 复核动作 |
+|---|---|---|
+| 目标服务部署方式 | 执行框架与占位适配器已落地，未对接真实部署通道 | 确认目标实例部署形态（进程/容器/主机）、版本登记与实例清单来源 |
+| jar 上传通道 | REDEPLOY 仅登记产物名/大小/校验值占位 | 确认走 API 直传还是制品库；校验值算法与存储位置 |
+| 回退版本存储 | ROLLBACK 依赖保留的历史版本快照说明 | 确认回退版本快照来源（服务器目录或制品库）与可追溯性 |
+| 观察窗与补偿 | 观察窗仅记录结论占位；补偿状态枚举与 UI 预留，未自动触发 | 后续 P4 再设计定时观察任务、有限补偿与人工接管触发条件 |
+
+## 3. 数据脚本与初始化
+- 核对 `init-scripts/mysql/schema.sql` 是否包含 `ops_agent_task`、`ops_agent_step`、`ops_agent_evidence`、`ops_agent_recommendation`、`ops_agent_execution`、`ops_agent_execution_step` 各表；迁移脚本仅用于已有环境补齐。
 - 核对 `init-scripts/mysql/seed.sql` 与当前权限码、角色、服务、告警、知识内置文档一致。
 - 核对 ES 索引模板、读写别名、向量维度、分词器与 `application.yml` 中 embedding 配置一致。
 - 检查根目录 `init-scripts/schema.sql`、`init-scripts/seed.sql` 是否为 legacy PG 遗留；若是，避免被 MySQL Compose 挂载或新文档引用。

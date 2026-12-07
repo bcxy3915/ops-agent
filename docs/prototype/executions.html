@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>变更执行 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .exec-wrap{max-width:1100px;margin:0 auto}
+  .page-desc{margin:6px 0 18px;color:var(--text-muted);font-size:13px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;flex-wrap:wrap}
+  .tabs button{border:none;background:none;padding:10px 16px;font-size:14px;color:var(--text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;align-items:center;gap:7px}
+  .tabs button:hover{color:var(--primary)}
+  .tabs button.active{color:var(--primary);font-weight:600;border-bottom-color:var(--primary)}
+  .exec-card{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;box-shadow:var(--card-shadow);padding:18px 20px;margin-bottom:14px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .card-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .title-main{font-size:15px;font-weight:600}
+  .meta-grid{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:12px;margin-top:13px;padding-top:13px;border-top:1px solid var(--border-light)}
+  .meta-grid span{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
+  .summary{margin:10px 0 0;color:var(--text-secondary);font-size:13px;line-height:1.7}
+  .actions{display:flex;gap:8px;align-items:center}
+  .empty{background:#fafbfe;border:1px solid var(--border);border-radius:8px;padding:34px;text-align:center;color:var(--text-muted)}
+  .footer-note{font-size:12px;color:var(--text-muted);margin-top:18px}
+  @media(max-width:900px){.meta-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-page-id="executions">
+<div id="app-root">
+  <main id="main-root">
+    <div class="page">
+      <header class="page-header">
+        <h2>变更执行 <span class="page-sub">回退 / 重新部署 · 受控执行记录</span></h2>
+        <div class="header-actions"><button class="btn btn-sm" id="refresh">刷新</button></div>
+      </header>
+      <div class="page-body">
+        <div class="exec-wrap">
+          <p class="page-desc">仅人工审核通过的建议可进入受控执行；执行前需生成 dry-run 预览并完成二次批准。当前适配器为测试环境占位，<b>不产生真实变更</b>；无自由命令、自由 URL 与凭据写入。</p>
+          <div class="tabs" id="tabs">
+            <button class="active" data-tab="ALL">全部</button>
+            <button data-tab="RUNNING">执行中 / 验证中</button>
+            <button data-tab="WAITING">待预览 / 待批准</button>
+            <button data-tab="SUCCEEDED">成功</button>
+            <button data-tab="FAILED">失败 / 已补偿</button>
+          </div>
+          <div id="list"></div>
+          <p class="footer-note">原型示例数据：对账、验证器与观察窗结论为演示占位；真实部署通道对接属于后续 P4 测试环境验收范围。</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='executions';</script>
+<script src="app.js"></script>
+<script>
+// 执行记录为原型演示数据；状态与字段对齐后端执行任务模型，不调用后端。
+const STATUS={
+  PENDING_DRYRUN:{label:'待生成预览',cls:'tag-info',group:'WAITING'},
+  DRY_RUN_READY:{label:'待二次批准',cls:'tag-warning',group:'WAITING'},
+  APPROVED:{label:'已批准执行',cls:'tag-primary',group:'RUNNING'},
+  EXECUTING:{label:'执行中',cls:'tag-primary',group:'RUNNING'},
+  VERIFYING:{label:'验证 / 观察中',cls:'tag-warning',group:'RUNNING'},
+  SUCCEEDED:{label:'执行成功',cls:'tag-success',group:'SUCCEEDED'},
+  FAILED:{label:'执行失败',cls:'tag-danger',group:'FAILED'},
+  COMPENSATED:{label:'已补偿',cls:'tag-info',group:'FAILED'},
+  CANCELED:{label:'已取消',cls:'tag-muted',group:'FAILED'},
+  UNKNOWN:{label:'结果未知',cls:'tag-warning',group:'FAILED'}
+};
+const ACTIONS={ROLLBACK:'回退版本',REDEPLOY:'重新部署'};
+let items=[
+{id:'EX-20261207-001',action:'REDEPLOY',status:'EXECUTING',service:'mall-order',recommendation:'R-20261207-001',requester:'张伟',approver:'王强（部门管理员）',updated:'今天 15:10',summary:'上传修复包 order-service-2.4.1.jar，替换当前 2.4.0；部署后验证下单链路与接口健康。',target:'order-service-2.4.1.jar'},
+{id:'EX-20261207-002',action:'ROLLBACK',status:'DRY_RUN_READY',service:'mall-gateway',recommendation:'R-20261207-002',requester:'李娜',approver:'—',updated:'今天 13:26',summary:'回退网关 1.9.3 至上一稳定版本 1.9.2；dry-run 预览已生成，等待执行二次批准。',target:'gateway 1.9.2'},
+{id:'EX-20261206-010',action:'REDEPLOY',status:'SUCCEEDED',service:'mall-product',recommendation:'R-20261206-011',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 16:52',summary:'扩容版本重新部署 2 实例；对账实例数 2/2，验证器观察窗 30 分钟内无新增告警。',target:'product-service-3.1.0.jar'},
+{id:'EX-20261206-008',action:'ROLLBACK',status:'FAILED',service:'order-service',recommendation:'R-20261206-009',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 10:41',summary:'回退脚本在对账阶段失败：目标版本实例数与预期不符；已挂起补偿，转人工接管。',target:'order-service 1.8.7'}
+];
+let tab='ALL';
+function render(){const list=document.getElementById('list');
+const shown=items.filter(i=>tab==='ALL'||STATUS[i.status].group===tab);
+if(!shown.length){list.innerHTML='<div class="empty">暂无相关执行记录</div>';return;}
+list.innerHTML=shown.map(it=>{const st=STATUS[it.status];return `<section class="exec-card"><div class="card-head"><div class="card-title"><span class="title-main">${it.service}</span><span class="tag tag-info">${ACTIONS[it.action]}</span><span class="tag ${st.cls}">${st.label}</span></div><div class="actions"><span class="muted small">${it.id}</span><a class="btn btn-sm" href="execution-detail.html?exec=${encodeURIComponent(it.id)}">详情</a></div></div><p class="summary">${it.summary}</p><div class="meta-grid"><div><span>来源建议</span>${it.recommendation}</div><div><span>执行目标</span>${it.target}</div><div><span>发起人</span>${it.requester}</div><div><span>批准人</span>${it.approver}</div></div></section>`;}).join('');}
+document.getElementById('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));render();};
+document.getElementById('refresh').onclick=render;
+render();
+</script>
+</body>
+</html>
