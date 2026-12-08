@@ -21,9 +21,9 @@ public final class ExecutionStatus {
     public static final String SUCCEEDED = "SUCCEEDED";
     /** 失败终态，转人工接管。 */
     public static final String FAILED = "FAILED";
-    /** 补偿中（预留，本轮不自动触发）。 */
+    /** 补偿中：主变更失败后触发反向回退，后台执行恢复与对账。 */
     public static final String COMPENSATING = "COMPENSATING";
-    /** 已补偿终态（预留）。 */
+    /** 已补偿终态：现场已回退到变更前快照并对账通过。 */
     public static final String COMPENSATED = "COMPENSATED";
     /** 已取消终态。 */
     public static final String CANCELED = "CANCELED";

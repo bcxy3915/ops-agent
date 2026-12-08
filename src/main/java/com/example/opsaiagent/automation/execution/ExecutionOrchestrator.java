@@ -67,6 +67,27 @@ public class ExecutionOrchestrator {
     }
 
     /**
+     * 补偿编排：用回退适配器把现场恢复到变更前最近快照，再做补偿后对账。
+     * 仅由 REDEPLOY 失败记录触发；回退动作与对账结论交状态机落 COMPENSATED 或 FAILED。
+     * @param execution 失败的执行记录
+     * @return 补偿结论
+     */
+    public ExecutionOutcome compensate(ExecutionEntity execution) {
+        ChangeAdapter adapter = requireAdapter("ROLLBACK");
+        ChangeAdapter.AdapterResult restored = adapter.execute(execution);
+        recordStep(execution, 5, "COMPENSATE", "补偿回退到变更前快照", restored);
+        if (!restored.success()) {
+            return ExecutionOutcome.failed(restored.code(), restored.message());
+        }
+        ChangeAdapter.AdapterResult verified = adapter.verify(execution);
+        recordStep(execution, 6, "COMPENSATE_VERIFY", "补偿后对账", verified);
+        if (!verified.success()) {
+            return ExecutionOutcome.failed(verified.code(), verified.message());
+        }
+        return ExecutionOutcome.succeeded(verified.message());
+    }
+
+    /**
      * 产物 / 快照校验：REDEPLOY 必须已登记产物名；ROLLBACK 依赖历史版本快照说明。
      * @param execution 执行记录
      * @return 校验结果

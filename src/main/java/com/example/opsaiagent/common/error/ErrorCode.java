@@ -62,7 +62,9 @@ public enum ErrorCode {
     EXECUTION_TARGET_NOT_CONFIGURED(1053, "服务未配置本机部署目标"),
     EXECUTION_DISPATCH_FAILED(1054, "执行任务提交失败，请稍后重试"),
     EXECUTION_RUNTIME_ERROR(1055, "执行过程发生未预期异常"),
-    EXECUTION_INTERRUPTED(1056, "应用重启导致执行中断，结果未知");
+    EXECUTION_INTERRUPTED(1056, "应用重启导致执行中断，结果未知"),
+    EXECUTION_COMPENSATION_NOT_SUPPORTED(1057, "该失败记录不支持自动补偿，请人工接管"),
+    EXECUTION_COMPENSATION_FAILED(1058, "补偿动作失败，现场未恢复，请人工接管");
 
     private final int code;
     private final String message;

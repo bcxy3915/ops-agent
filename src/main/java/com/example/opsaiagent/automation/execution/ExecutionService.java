@@ -48,6 +48,7 @@ public class ExecutionService {
     private final ObjectMapper mapper;
     private final ExecutionStateWriter stateWriter;
     private final ExecutionRunner runner;
+    private final CompensationRunner compensationRunner;
     private final Executor executor;
 
     public ExecutionService(ExecutionMapper executions,
@@ -59,6 +60,7 @@ public class ExecutionService {
                              ObjectMapper mapper,
                              ExecutionStateWriter stateWriter,
                              ExecutionRunner runner,
+                             CompensationRunner compensationRunner,
                              @Qualifier("executionExecutor") Executor executor) {
         this.executions = executions;
         this.steps = steps;
@@ -69,6 +71,7 @@ public class ExecutionService {
         this.mapper = mapper;
         this.stateWriter = stateWriter;
         this.runner = runner;
+        this.compensationRunner = compensationRunner;
         this.executor = executor;
     }
 
@@ -189,6 +192,35 @@ public class ExecutionService {
             stateWriter.rollbackToApproved(execution.getId(), execution.getTenantId(),
                     execution.getExecutionToken());
             throw new BusinessException(ErrorCode.EXECUTION_DISPATCH_FAILED, "执行线程繁忙，请稍后重试", ex);
+        }
+        return detail(executionId);
+    }
+
+    /**
+     * 触发补偿：仅 REDEPLOY 失败记录可补偿。条件抢占 FAILED → COMPENSATING 后，
+     * 把回退与补偿后对账提交到专用线程池后台执行，接口立即返回补偿中状态。
+     *
+     * @param executionId 执行记录 ID
+     * @return 补偿中状态的执行详情
+     */
+    public ExecutionDetail compensate(String executionId) {
+        ExecutionEntity execution = visible(executionId);
+        if (!ExecutionStatus.FAILED.equals(execution.getStatus())) {
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "仅失败记录可触发补偿");
+        }
+        if (!"REDEPLOY".equals(execution.getActionType())) {
+            throw new BusinessException(ErrorCode.EXECUTION_COMPENSATION_NOT_SUPPORTED,
+                    "回退类动作失败不提供自动补偿，请人工接管");
+        }
+        String username = requireUsername();
+        stateWriter.claimForCompensation(execution, username);
+        try {
+            executor.execute(() -> compensationRunner.run(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken()));
+        } catch (RejectedExecutionException ex) {
+            stateWriter.rollbackCompensationToFailed(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken());
+            throw new BusinessException(ErrorCode.EXECUTION_DISPATCH_FAILED, "补偿任务提交失败，请稍后重试", ex);
         }
         return detail(executionId);
     }

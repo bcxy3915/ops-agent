@@ -100,6 +100,19 @@
 | 重启兜底（启动扫描遗留 EXECUTING/VERIFYING 记录，标记 UNKNOWN「结果未知、转人工」，系统级扫描不按租户过滤） | `ExecutionRecoveryRunner`、`ExecutionStateWriter.markInterrupted`、错误码 1056 `EXECUTION_INTERRUPTED` | 详情页/列表「状态未知」标签 |
 | 执行中自动轮询（进行中状态定时拉取详情，终态停止；重复触发禁用；组件卸载清理定时器；请求重叠守卫） | — | `ExecutionDetail.vue` 轮询定时器、`isActive`/`startPolling`/`stopPolling`、执行中禁用按钮 |
 
+### 4e. 补偿链路真实化（2026-12-08 新增，M2.3）
+
+> 边界：仅 REDEPLOY 失败记录可由有权限用户手动触发补偿；补偿复用回退适配器把现场恢复到变更前最近快照并做补偿后对账，后台线程执行、接口返回补偿中状态、前端轮询终态。补偿成功落 COMPENSATED；补偿动作 / 对账失败或抛未预期异常回 FAILED（转人工），不自动重试。ROLLBACK 失败不提供自动补偿。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 补偿准入（仅 FAILED + REDEPLOY；非失败状态拒绝，回退类失败 1057 转人工接管） | `ExecutionService.compensate`、错误码 1057 `EXECUTION_COMPENSATION_NOT_SUPPORTED` | 详情页仅失败的重新部署显示「触发补偿」按钮 |
+| 补偿抢占 + 后台派发（FAILED → COMPENSATING，写补偿触发人 / 开始时间，提交执行线程池；线程池拒绝退回 FAILED） | `ExecutionStateWriter.claimForCompensation / rollbackCompensationToFailed`、`CompensationRunner.run` | 触发后提示「已提交后台补偿，正在回退…」 |
+| 补偿编排（回退适配器 execute 回退变更前快照落 step5 COMPENSATE，verify 补偿后对账落 step6 COMPENSATE_VERIFY） | `ExecutionOrchestrator.compensate` | — |
+| 补偿终态回写（COMPENSATING → COMPENSATED / FAILED，按记录 ID + 租户 + 令牌条件；并发已终态不覆盖；异常兜底 1058） | `ExecutionStateWriter.finalizeCompensation`、`CompensationRunner` catch 分支、错误码 1058 `EXECUTION_COMPENSATION_FAILED` | 详情页「补偿中 / 已补偿」标签 |
+| 重启兜底纳入补偿中（启动扫描含 COMPENSATING 遗留记录，标记 UNKNOWN） | `ExecutionRecoveryRunner`、`ExecutionStateWriter.markInterrupted` | — |
+| 补偿中轮询（COMPENSATING 纳入进行中状态，定时拉取终态，卸载清理） | — | `ExecutionDetail.vue` `ACTIVE` 常量、补偿中禁用按钮 |
+
 
 ### 5. RBAC、安全与横切能力
 
@@ -126,7 +139,7 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）；独立于编排的故障观察窗定时任务与自动补偿（补偿状态枚举与 UI 预留，未实现自动触发）。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）；独立于编排的故障观察窗定时任务仍未实现。补偿为手动触发的有限补偿（REDEPLOY 失败回退变更前快照并对账），观察窗自动触发补偿、补偿自动重试、任务租约与超时仍未做。
 - 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
 - 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
@@ -137,6 +150,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-08（M2.3 补偿链路真实化）：后端全量回归 1299 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。补偿准入（非失败拒绝、回退类失败不可补偿）、抢占派发、补偿编排两步、终态回写与异常兜底由后端单测覆盖；完整 COMPENSATED 真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
 - 2026-12-08（M2.2 执行异步化）：后端全量回归 1288 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。本机真实环境复核：
   - 触发接口在条件抢占后约 145ms 返回 `EXECUTING`，不再被停进程 / 备份 / 替换 / 拉起 / 健康轮询等外部动作阻塞；编排由 `exec-run-*` 后台线程执行并回写终态。
   - 后台任务未预期异常被兜底落 `FAILED`（错误码 `EXECUTION_RUNTIME_ERROR`），记录不悬挂；线程池拒绝时抢占记录回滚 `APPROVED`。

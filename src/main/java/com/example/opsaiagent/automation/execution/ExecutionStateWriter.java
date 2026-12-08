@@ -24,7 +24,8 @@ import java.util.Collection;
 public class ExecutionStateWriter {
 
     private static final String VERIFY_NOTE = "结论基于本机适配器对账：健康端点 + 运行文件 SHA-256 比对。";
-    private static final String INTERRUPTED_NOTE = "应用重启时记录仍处于执行 / 验证中，结果未知，请人工接管核对目标实例状态。";
+    private static final String COMPENSATION_NOTE = "补偿已将现场回退到变更前最近快照，并通过健康对账。";
+    private static final String INTERRUPTED_NOTE = "应用重启时记录仍处于执行 / 验证 / 补偿中，结果未知，请人工接管核对目标实例状态。";
 
     private final ExecutionMapper executions;
 
@@ -122,18 +123,86 @@ public class ExecutionStateWriter {
     }
 
     /**
+     * 抢占补偿权：FAILED → COMPENSATING，记录补偿触发人与开始时间。
+     *
+     * @param execution 失败记录
+     * @param username  当前登录用户
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void claimForCompensation(ExecutionEntity execution, String username) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, execution.getId())
+                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.FAILED)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getExecutedBy, username)
+                .set(ExecutionEntity::getStartedAt, now));
+        requireOne(rows);
+    }
+
+    /**
+     * 补偿任务提交被线程池拒绝时，把已抢占的记录退回失败终态，便于人工稍后重新决定。
+     *
+     * @param id       执行记录 ID
+     * @param tenantId 租户 ID
+     * @param token    执行令牌
+     * @return 回滚影响行数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int rollbackCompensationToFailed(String id, String tenantId, String token) {
+        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.FAILED)
+                .set(ExecutionEntity::getExecutedBy, null)
+                .set(ExecutionEntity::getStartedAt, null));
+    }
+
+    /**
+     * 补偿结论落终态：COMPENSATING → COMPENSATED / FAILED。
+     *
+     * @param id          执行记录 ID
+     * @param tenantId    租户 ID
+     * @param token       执行令牌
+     * @param succeeded   补偿是否通过
+     * @param code        结论码
+     * @param observation 补偿结论说明
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeCompensation(String id, String tenantId, String token,
+                                     boolean succeeded, String code, String observation) {
+        String target = succeeded ? ExecutionStatus.COMPENSATED : ExecutionStatus.FAILED;
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getStatus, target)
+                .set(ExecutionEntity::getErrorCode, code)
+                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(ExecutionEntity::getObservationNote, observation == null ? COMPENSATION_NOTE : observation));
+        if (rows != 1) {
+            // 记录已被并发迁移到终态：不覆盖既有结论。
+            log.warn("补偿记录 {} 终态回写跳过，影响行数 {}", id, rows);
+        }
+    }
+
+    /**
      * 启动兜底：把上次进程遗留的执行中 / 验证中记录标记为 UNKNOWN（结果未知，转人工）。
      *
      * @param hanging 遗留记录列表
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markInterrupted(Collection<ExecutionEntity> hanging) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+    public void markInterrupted(Collection<ExecutionEntity> hanging) {        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         for (ExecutionEntity execution : hanging) {
             executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                     .eq(ExecutionEntity::getId, execution.getId())
                     .eq(ExecutionEntity::getTenantId, execution.getTenantId())
-                    .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING)
+                    .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING,
+                            ExecutionStatus.VERIFYING, ExecutionStatus.COMPENSATING)
                     .set(ExecutionEntity::getStatus, ExecutionStatus.UNKNOWN)
                     .set(ExecutionEntity::getErrorCode, "EXECUTION_INTERRUPTED")
                     .set(ExecutionEntity::getCompletedAt, now)

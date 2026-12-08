@@ -38,9 +38,10 @@ class ExecutionServiceTest {
     private final DataScope scope = mock(DataScope.class);
     private final ExecutionStateWriter stateWriter = mock(ExecutionStateWriter.class);
     private final ExecutionRunner runner = mock(ExecutionRunner.class);
+    private final CompensationRunner compensationRunner = mock(CompensationRunner.class);
     private final Executor executor = mock(Executor.class);
     private final ExecutionService service = new ExecutionService(executions, steps, recommendations,
-            orchestrator, inspection, scope, new ObjectMapper(), stateWriter, runner, executor);
+            orchestrator, inspection, scope, new ObjectMapper(), stateWriter, runner, compensationRunner, executor);
 
     @BeforeAll
     static void initTableInfo() {
@@ -328,6 +329,70 @@ class ExecutionServiceTest {
         }
         Mockito.verify(stateWriter).rollbackToApproved("exec-1", "t1", "token-1");
         Mockito.verify(orchestrator, Mockito.never()).executeAndVerify(any());
+    }
+
+    /**
+     * 非失败状态记录不能触发补偿。
+     * 无入参。
+     */
+    @Test
+    void compensateRejectsNonFailedRecord() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.SUCCEEDED, "REDEPLOY"));
+        assertThatThrownBy(() -> service.compensate("exec-1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
+    }
+
+    /**
+     * 回退类动作失败不提供自动补偿，转人工接管。
+     * 无入参。
+     */
+    @Test
+    void compensateRejectsRollbackAction() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.FAILED, "ROLLBACK"));
+        assertThatThrownBy(() -> service.compensate("exec-1"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_COMPENSATION_NOT_SUPPORTED);
+    }
+
+    /**
+     * 失败的重新部署触发补偿：抢占为补偿中并提交后台线程池，接口立即返回补偿中状态。
+     * 无入参。
+     */
+    @Test
+    void compensateClaimsAndDispatchesToBackground() {
+        when(executions.selectOne(any()))
+                .thenReturn(execution(ExecutionStatus.FAILED, "REDEPLOY"))
+                .thenReturn(execution(ExecutionStatus.COMPENSATING, "REDEPLOY"));
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("ops-a");
+            var detail = service.compensate("exec-1");
+            assertThat(detail.status()).isEqualTo(ExecutionStatus.COMPENSATING);
+        }
+        Mockito.verify(stateWriter).claimForCompensation(any(), org.mockito.ArgumentMatchers.eq("ops-a"));
+        Mockito.verify(executor).execute(any(Runnable.class));
+        Mockito.verify(orchestrator, Mockito.never()).compensate(any());
+    }
+
+    /**
+     * 补偿任务被线程池拒绝时，记录退回失败终态并抛出派发失败，不悬挂在补偿中。
+     * 无入参。
+     */
+    @Test
+    void compensateDispatchRejectedRollsBackToFailed() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.FAILED, "REDEPLOY"));
+        Mockito.doThrow(new RejectedExecutionException("queue full")).when(executor).execute(any(Runnable.class));
+
+        try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("ops-a");
+            assertThatThrownBy(() -> service.compensate("exec-1"))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_DISPATCH_FAILED);
+        }
+        Mockito.verify(stateWriter).rollbackCompensationToFailed("exec-1", "t1", "token-1");
+        Mockito.verify(orchestrator, Mockito.never()).compensate(any());
     }
 
     /**

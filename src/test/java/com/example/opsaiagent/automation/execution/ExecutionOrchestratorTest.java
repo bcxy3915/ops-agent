@@ -72,6 +72,34 @@ class ExecutionOrchestratorTest {
     }
 
     /**
+     * 补偿固定走回退适配器，回退与对账两步均落库。
+     * 无入参。
+     */
+    @Test
+    void compensateUsesRollbackAdapterAndRecordsTwoSteps() {
+        when(steps.insert(any(ExecutionStepEntity.class))).thenReturn(1);
+        var outcome = orchestrator.compensate(execution("REDEPLOY"));
+        assertThat(outcome.succeeded()).isTrue();
+        Mockito.verify(rollbackAdapter).execute(any());
+        Mockito.verify(rollbackAdapter).verify(any());
+        Mockito.verify(steps, Mockito.times(2)).insert(any(ExecutionStepEntity.class));
+    }
+
+    /**
+     * 补偿回退失败时不进入补偿后对账。
+     * 无入参。
+     */
+    @Test
+    void compensateSkipsVerifyOnRestoreFailure() {
+        when(steps.insert(any(ExecutionStepEntity.class))).thenReturn(1);
+        Mockito.doReturn(new AdapterResult(false, "NO_SNAPSHOT", "无历史备份", true, List.of()))
+                .when(rollbackAdapter).execute(any());
+        var outcome = orchestrator.compensate(execution("REDEPLOY"));
+        assertThat(outcome.succeeded()).isFalse();
+        Mockito.verify(rollbackAdapter, Mockito.never()).verify(any());
+    }
+
+    /**
      * 未绑定适配器的动作类型明确拒绝。
      * 无入参。
      */

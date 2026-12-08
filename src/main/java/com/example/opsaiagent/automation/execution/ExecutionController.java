@@ -137,6 +137,20 @@ public class ExecutionController {
     }
 
     /**
+     * 触发补偿：把失败的重新部署现场回退到变更前快照并补偿后对账，后台执行。
+     * @param id 执行记录 ID
+     * @return 更新后的执行详情
+     */
+    @Operation(summary = "触发补偿")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('execution:operate')")
+    @RateLimit(key = "executionCompensate", limit = 3, period = 60, dimension = RateLimit.Dimension.USER)
+    @AuditLog(operation = "EXECUTION_COMPENSATE", description = "补偿回退失败的受控变更")
+    @PostMapping("/{id}/compensate")
+    public ApiResponse<ExecutionDetail> compensate(@PathVariable String id) {
+        return ApiResponse.success(service.compensate(id));
+    }
+
+    /**
      * 取消尚未部署的执行记录。
      * @param id 执行记录 ID
      * @param request 取消请求
