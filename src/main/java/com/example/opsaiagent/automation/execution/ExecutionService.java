@@ -35,9 +35,9 @@ public class ExecutionService {
 
     private static final Set<String> LISTABLE_STATUS = Set.of(
             ExecutionStatus.PENDING_DRYRUN, ExecutionStatus.DRY_RUN_READY, ExecutionStatus.APPROVED,
-            ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING, ExecutionStatus.SUCCEEDED,
-            ExecutionStatus.FAILED, ExecutionStatus.COMPENSATING, ExecutionStatus.COMPENSATED,
-            ExecutionStatus.CANCELED, ExecutionStatus.UNKNOWN);
+            ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING, ExecutionStatus.OBSERVING,
+            ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED, ExecutionStatus.COMPENSATING,
+            ExecutionStatus.COMPENSATED, ExecutionStatus.CANCELED, ExecutionStatus.UNKNOWN);
 
     private final ExecutionMapper executions;
     private final ExecutionStepMapper steps;
@@ -372,7 +372,7 @@ public class ExecutionService {
                 e.getLocationCode(), e.getTargetVersion(), e.getArtifactName(), e.getArtifactSize(),
                 e.getArtifactDigest(), e.getArtifactNote(), e.getPreparedBy(), e.getDryRunAt(),
                 e.getApprovedBy(), e.getApprovedAt(), e.getApproveComment(), e.getObservationNote(),
-                e.getCreatedAt(), e.getCompletedAt(), stepViews);
+                e.getObservationDueAt(), e.getCreatedAt(), e.getCompletedAt(), stepViews);
     }
 
     private StepView toStepView(ExecutionStepEntity step) {

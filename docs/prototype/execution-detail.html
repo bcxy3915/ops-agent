@@ -101,7 +101,8 @@ const STATUS={
   DRY_RUN_READY:{label:'待二次批准',cls:'tag-warning'},
   APPROVED:{label:'已批准执行',cls:'tag-primary'},
   EXECUTING:{label:'执行中',cls:'tag-primary'},
-  VERIFYING:{label:'验证 / 观察中',cls:'tag-warning'},
+  VERIFYING:{label:'验证中',cls:'tag-warning'},
+  OBSERVING:{label:'观察中',cls:'tag-warning'},
   SUCCEEDED:{label:'执行成功',cls:'tag-success'},
   FAILED:{label:'执行失败',cls:'tag-danger'},
   COMPENSATING:{label:'补偿中',cls:'tag-warning'},
@@ -201,7 +202,20 @@ const DATA=[
  ],
  recon:[['回退快照','变更前 2.4.0','回退中'],['健康状态','UP','对账中']],
  verdict:{kind:'watch',text:'补偿中：后台回退到变更前快照并对账，终态由页面定时刷新获取；补偿失败将转人工接管。'},
- chain:[['建议提交','张伟','昨天 11:05'],['建议审核通过','王强（部门管理员）','昨天 11:10'],['执行失败 · 健康未恢复','验证 Agent','昨天 11:17'],['触发补偿','张伟','昨天 11:23'],['补偿中','补偿 Agent','昨天 11:24']]}
+ chain:[['建议提交','张伟','昨天 11:05'],['建议审核通过','王强（部门管理员）','昨天 11:10'],['执行失败 · 健康未恢复','验证 Agent','昨天 11:17'],['触发补偿','张伟','昨天 11:23'],['补偿中','补偿 Agent','昨天 11:24']]},
+{id:'EX-20261206-005',action:'REDEPLOY',status:'OBSERVING',deployMode:'LOCAL',service:'mall-order',recommendation:'R-20261206-005',task:'TS-20261206-005',requester:'张伟',approver:'王强（部门管理员）',updated:'昨天 16:58',summary:'新版本已部署且初步对账通过，进入 30 分钟观察窗；定时复检健康端点与窗口内新增告警，窗口结束后给出最终结论。',artifact:{name:'order-service-2.4.1.jar',size:'18.6 MB',sha256:'9f2c…a41e（占位校验值）'},
+ prechecks:[['ok','健康检查：服务 UP'],['ok','版本基线：当前 2.4.0，待部署 2.4.1'],['ok','配置一致性：无未纳入版本管理的本地配置差异']],
+ plan:['预检 Agent：只读复核基线与依赖','产物校验 Agent：登记产物元数据','部署 Agent：白名单适配器部署','验证 Agent：初步对账通过后进入观察窗','观察窗定时任务：复检健康端点与窗口内新增告警'],
+ risk:'风险：观察期内若健康 DOWN 或出现新告警，记录落失败并转人工 / 手动补偿；影响范围：mall-order 单服务。',
+ steps:[
+   {agent:'预检 Agent',action:'只读复核',status:'SUCCEEDED',time:'16:40:11',note:'健康 UP；版本 2.4.0'},
+   {agent:'产物校验 Agent',action:'登记产物元数据',status:'SUCCEEDED',time:'16:40:38',note:'order-service-2.4.1.jar 已登记'},
+   {agent:'部署 Agent',action:'白名单适配器部署',status:'SUCCEEDED',time:'16:42:20',note:'新版本已替换，健康 UP'},
+   {agent:'验证 Agent',action:'初步对账',status:'SUCCEEDED',time:'16:43:05',note:'健康端点 UP，运行文件与产物一致，进入观察窗'}
+ ],
+ recon:[['目标版本','2.4.1','2.4.1（运行中）'],['健康状态','UP','UP'],['窗口内新告警','无','无新增 FIRING 告警'],['观察窗截止','17:10','剩余约 12 分钟']],
+ verdict:{kind:'watch',text:'观察窗进行中：已等待约 18 分钟，暂未引入新告警；定时任务将在窗口结束后复检健康与告警并落最终结论。'},
+ chain:[['建议提交','张伟','昨天 16:30'],['建议审核通过','王强（部门管理员）','昨天 16:36'],['dry-run 预览生成','系统 · 预检通过','昨天 16:40'],['执行二次批准','王强（部门管理员）','昨天 16:40'],['初步对账通过 · 进入观察窗','验证 Agent','昨天 16:43']]}
 ];
 let current=DATA[0];
 function ico(status){return status==='SUCCEEDED'?'✓':status==='FAILED'?'!':status==='RUNNING'?'…':'○';}
@@ -219,7 +233,7 @@ function render(){
  if(d.status==='PENDING_DRYRUN')actions=`${d.action==='REDEPLOY'&&!d.artifact?`<button class="btn" onclick="openUpload()">上传产物</button>`:''}<button class="btn btn-primary" onclick="toast('原型：生成 dry-run 只读预检')">生成预览</button><button class="btn" onclick="toast('原型：取消执行')">取消</button>`;
  else if(d.status==='DRY_RUN_READY')actions=`<button class="btn" onclick="toast('原型：取消执行')">取消</button> <button class="btn btn-primary" onclick="toast('原型：二次批准并进入执行')">批准执行</button>`;
  else if(d.status==='COMPENSATING')actions=`<button class="btn" disabled>补偿中…</button><span class="muted small">补偿在后台线程回退到变更前快照并对账，页面定时刷新直至终态；结果未知前禁止重复触发</span>`;
- else if(d.status==='EXECUTING'||d.status==='VERIFYING')actions=`<button class="btn" disabled>执行中…</button><span class="muted small">编排在后台线程执行，页面定时刷新直至终态；结果未知前禁止重复触发</span>`;
+ else if(d.status==='EXECUTING'||d.status==='VERIFYING'||d.status==='OBSERVING')actions=`<button class="btn" disabled>${d.status==='OBSERVING'?'观察中…':'执行中…'}</button><span class="muted small">观察窗定时任务复检健康端点与新增告警，页面定时刷新直至终态；结果未知前禁止重复触发</span>`;
  else if(d.status==='FAILED')actions=`${d.action==='REDEPLOY'?`<button class="btn" onclick="toast('原型：触发补偿，后台回退到变更前快照')">触发补偿</button>`:''}<button class="btn" onclick="toast('原型：转人工接管记录已留痕')">人工接管</button>`;
  else actions=`<span class="muted small">当前状态无可执行操作</span>`;
  document.getElementById('detail').innerHTML=`
@@ -244,10 +258,10 @@ function render(){
  <section class="block"><h3>执行对账 <span class="muted small">· 预期 vs 实际逐项核对</span></h3>
  <table class="recon"><thead><tr><th>核对项</th><th>预期</th><th>实际</th></tr></thead><tbody>${reconRows}</tbody></table></section>
 
- <section class="block"><h3>验证器与观察窗</h3><div class="verdict ${verdictCls}">${d.verdict.text}</div></section>
+ <section class="block"><h3>验证器与观察窗</h3><div class="verdict ${verdictCls}">${d.verdict.text}</div>${d.status==='OBSERVING'?`<p class="muted small" style="margin-top:10px">观察窗截止 ${(d.recon||[]).find(r=>r[0]==='观察窗截止')?.[2]||'—'}；定时任务复检健康端点与窗口内 FIRING 告警，通过后落成功，异常落失败转人工。</p>`:''}</section>
 
  <section class="block"><h3>操作</h3><div class="actions">${actions}</div>
- <div class="note">当前为 M2.1 本机部署阶段：dry-run 预检真实读取部署目标配置与健康端点；部署 / 回退在本机白名单适配器内执行（停进程 → 备份 → 替换 → 拉起 → 健康验证）。编排提交后台线程池，接口返回执行中状态、前端轮询终态；进程重启遗留的执行中 / 补偿中记录启动时标记为结果未知。仅重新部署失败可由有权限用户手动触发补偿，回退到变更前快照并补偿后对账；补偿成功落已补偿，补偿失败回失败终态转人工，不自动重试。容器化与云服务器部署为预留口子，选择后提示"待接入"。</div></section>`;
+ <div class="note">当前为 M2.1 本机部署阶段：dry-run 预检真实读取部署目标配置与健康端点；部署 / 回退在本机白名单适配器内执行（停进程 → 备份 → 替换 → 拉起 → 健康验证）。编排提交后台线程池，接口返回执行中状态、前端轮询终态；初步对账通过后进入观察窗，定时任务复检健康端点与窗口内新增告警，窗口结束落成功或失败；进程重启遗留的执行中 / 补偿中 / 观察中记录启动时标记为结果未知。仅重新部署失败可由有权限用户手动触发补偿，回退到变更前快照并补偿后对账；补偿成功落已补偿，补偿失败回失败终态转人工，不自动重试。容器化与云服务器部署为预留口子，选择后提示"待接入"。</div></section>`;
 }
 document.getElementById('scenario').onchange=e=>{current=DATA.find(x=>x.id===e.target.value);render();};
 function openUpload(){document.getElementById('uploadMask').classList.add('show');document.getElementById('uploadModal').classList.add('show');}

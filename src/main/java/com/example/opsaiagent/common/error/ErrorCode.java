@@ -64,7 +64,8 @@ public enum ErrorCode {
     EXECUTION_RUNTIME_ERROR(1055, "执行过程发生未预期异常"),
     EXECUTION_INTERRUPTED(1056, "应用重启导致执行中断，结果未知"),
     EXECUTION_COMPENSATION_NOT_SUPPORTED(1057, "该失败记录不支持自动补偿，请人工接管"),
-    EXECUTION_COMPENSATION_FAILED(1058, "补偿动作失败，现场未恢复，请人工接管");
+    EXECUTION_COMPENSATION_FAILED(1058, "补偿动作失败，现场未恢复，请人工接管"),
+    OBSERVATION_FAILED(1059, "观察窗未通过：健康异常或窗口内新增告警，请人工接管");
 
     private final int code;
     private final String message;

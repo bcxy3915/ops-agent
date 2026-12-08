@@ -90,6 +90,11 @@ ops-agent:
       #     health-retry-limit: 30
       #     health-retry-interval-ms: 2000
       #     health-timeout-ms: 3000
+    # 观察窗定时复检：初步对账通过后进观察中，到点复检健康端点与窗口内触发中告警
+    observation:
+      enabled: true
+      window-minutes: 30
+      fixed-delay-ms: 60000
   chat:
     turn:
       # 租约必须大于整轮超时；实例崩溃后到期可由新请求接管

@@ -27,6 +27,7 @@ import java.util.List;
  * @param approvedAt 批准时间，UTC
  * @param approveComment 批准意见
  * @param observationNote 观察窗结论占位
+ * @param observationDueAt 观察窗截止时间，UTC；到点定时复检健康与告警
  * @param createdAt 创建时间，UTC
  * @param completedAt 完成时间，UTC
  * @param steps 编排步骤
@@ -37,6 +38,7 @@ public record ExecutionDetail(String id, String serviceId, String recommendation
                               String artifactName, Long artifactSize, String artifactDigest,
                               String artifactNote, String preparedBy, LocalDateTime dryRunAt,
                               String approvedBy, LocalDateTime approvedAt, String approveComment,
-                              String observationNote, LocalDateTime createdAt, LocalDateTime completedAt,
+                              String observationNote, LocalDateTime observationDueAt,
+                              LocalDateTime createdAt, LocalDateTime completedAt,
                               List<StepView> steps) {
 }

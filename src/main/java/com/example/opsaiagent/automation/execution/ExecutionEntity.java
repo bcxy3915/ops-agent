@@ -49,6 +49,8 @@ public class ExecutionEntity {
     private String errorCode;
     /** 验证器观察窗结论占位，不接入真实定时观察任务。 */
     private String observationNote;
+    /** 观察窗截止时间，UTC；到点由定时任务复检健康与告警。 */
+    private LocalDateTime observationDueAt;
     /** 当前执行随机令牌，禁止通过 API 返回。 */
     private String executionToken;
     private LocalDateTime createdAt;

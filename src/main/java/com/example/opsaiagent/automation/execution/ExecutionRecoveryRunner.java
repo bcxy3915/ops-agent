@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 启动兜底：识别上次进程退出时仍停留在执行 / 验证 / 补偿中的记录。
+ * 启动兜底：识别上次进程退出时仍停留在执行 / 验证 / 观察 / 补偿中的记录。
  *
  * 后台任务随进程终止而丢失，这些记录不可能再被回写终态；启动时统一标记为 UNKNOWN
  * （结果未知、转人工接管），避免界面或后续流程误以为变更仍在进行。系统级扫描，不按租户过滤。
@@ -28,11 +28,12 @@ public class ExecutionRecoveryRunner implements ApplicationRunner {
         List<ExecutionEntity> hanging = executions.selectList(
                 new LambdaQueryWrapper<ExecutionEntity>()
                         .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING,
-                                ExecutionStatus.VERIFYING, ExecutionStatus.COMPENSATING));
+                                ExecutionStatus.VERIFYING, ExecutionStatus.OBSERVING,
+                                ExecutionStatus.COMPENSATING));
         if (hanging.isEmpty()) {
             return;
         }
         stateWriter.markInterrupted(hanging);
-        log.warn("启动兜底：已将 {} 条遗留执行 / 验证 / 补偿中记录标记为 UNKNOWN", hanging.size());
+        log.warn("启动兜底：已将 {} 条遗留执行 / 验证 / 观察 / 补偿中记录标记为 UNKNOWN", hanging.size());
     }
 }

@@ -1,15 +1,19 @@
 package com.example.opsaiagent.automation.execution;
 
+import com.example.opsaiagent.automation.execution.config.ObservationProperties;
 import com.example.opsaiagent.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
 /**
  * 受控变更后台执行任务。
  *
  * 由执行线程池调度：重新加载记录后跑编排（部署 / 回退 + 验证对账），结论交
- * {@link ExecutionStateWriter} 按条件落终态；未预期异常兜底落 FAILED，避免悬挂。
+ * {@link ExecutionStateWriter} 落库；初步对账通过进入观察窗，异常兜底落 FAILED，避免悬挂。
  * 线程上下文由线程池装饰器在提交时捕获、执行时恢复。
  */
 @Slf4j
@@ -18,13 +22,15 @@ import org.springframework.stereotype.Component;
 public class ExecutionRunner {
 
     private static final int SUMMARY_LIMIT = 300;
+    private static final String OBSERVE_NOTE = "初步对账通过，进入观察窗，等待定时复检健康端点与窗口内触发中告警。";
 
     private final ExecutionMapper executions;
     private final ExecutionOrchestrator orchestrator;
     private final ExecutionStateWriter stateWriter;
+    private final ObservationProperties properties;
 
     /**
-     * 后台执行编排并回写终态。
+     * 后台执行编排并回写观察窗或终态。
      *
      * @param executionId 执行记录 ID
      * @param tenantId    租户 ID
@@ -48,8 +54,14 @@ public class ExecutionRunner {
 
         try {
             ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.executeAndVerify(execution);
-            stateWriter.finalizeOutcome(executionId, tenantId, token, outcome.succeeded(),
-                    outcome.code(), outcome.message());
+            if (outcome.succeeded()) {
+                LocalDateTime dueAt = LocalDateTime.now(ZoneOffset.UTC)
+                        .plusMinutes(properties.getWindowMinutes());
+                stateWriter.enterObservation(executionId, tenantId, token, dueAt, OBSERVE_NOTE);
+            } else {
+                stateWriter.finalizeOutcome(executionId, tenantId, token, false,
+                        outcome.code(), outcome.message());
+            }
         } catch (Throwable t) {
             log.error("后台执行编排异常，记录 {}", executionId, t);
             stateWriter.finalizeFailure(executionId, tenantId, token,

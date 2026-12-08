@@ -740,6 +740,7 @@ CREATE TABLE IF NOT EXISTS `ops_agent_execution` (
     `completed_at` DATETIME(3) NULL COMMENT '完成时间，UTC',
     `error_code` VARCHAR(64) NULL COMMENT '固定结论码，不存原始异常',
     `observation_note` VARCHAR(2000) NULL COMMENT '观察窗结论占位',
+    `observation_due_at` DATETIME(3) NULL COMMENT '观察窗截止时间，UTC；到点定时复检健康与告警',
     `execution_token` VARCHAR(32) NOT NULL COMMENT '执行随机令牌，禁止通过 API 返回',
     `created_at` DATETIME(3) NOT NULL COMMENT '创建时间，UTC',
     PRIMARY KEY (`id`),

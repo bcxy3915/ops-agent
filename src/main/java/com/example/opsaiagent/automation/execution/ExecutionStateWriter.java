@@ -123,6 +123,59 @@ public class ExecutionStateWriter {
     }
 
     /**
+     * 初步对账通过后进入观察窗：VERIFYING → OBSERVING，记录观察窗截止时间与结论占位。
+     *
+     * @param id          执行记录 ID
+     * @param tenantId    租户 ID
+     * @param token       执行令牌
+     * @param dueAt       观察窗截止时间
+     * @param observation 观察窗结论占位说明
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void enterObservation(String id, String tenantId, String token,
+                                 LocalDateTime dueAt, String observation) {
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.VERIFYING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.OBSERVING)
+                .set(ExecutionEntity::getObservationDueAt, dueAt)
+                .set(ExecutionEntity::getObservationNote, observation));
+        if (rows != 1) {
+            log.warn("观察窗入窗记录 {} 跳过，影响行数 {}", id, rows);
+        }
+    }
+
+    /**
+     * 观察窗复检结论落终态：OBSERVING → SUCCEEDED / FAILED。
+     *
+     * @param id          执行记录 ID
+     * @param tenantId    租户 ID
+     * @param token       执行令牌
+     * @param succeeded   复检是否通过
+     * @param code        结论码
+     * @param observation 观察窗结论说明
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeObservation(String id, String tenantId, String token,
+                                     boolean succeeded, String code, String observation) {
+        String target = succeeded ? ExecutionStatus.SUCCEEDED : ExecutionStatus.FAILED;
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.OBSERVING)
+                .set(ExecutionEntity::getStatus, target)
+                .set(ExecutionEntity::getErrorCode, code)
+                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(ExecutionEntity::getObservationNote, observation));
+        if (rows != 1) {
+            log.warn("观察窗终态记录 {} 回写跳过，影响行数 {}", id, rows);
+        }
+    }
+
+    /**
      * 抢占补偿权：FAILED → COMPENSATING，记录补偿触发人与开始时间。
      *
      * @param execution 失败记录
@@ -191,18 +244,20 @@ public class ExecutionStateWriter {
     }
 
     /**
-     * 启动兜底：把上次进程遗留的执行中 / 验证中记录标记为 UNKNOWN（结果未知，转人工）。
+     * 启动兜底：把上次进程遗留的执行中 / 验证中 / 观察中记录标记为 UNKNOWN（结果未知，转人工）。
      *
      * @param hanging 遗留记录列表
      */
     @Transactional(rollbackFor = Exception.class)
-    public void markInterrupted(Collection<ExecutionEntity> hanging) {        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+    public void markInterrupted(Collection<ExecutionEntity> hanging) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         for (ExecutionEntity execution : hanging) {
             executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                     .eq(ExecutionEntity::getId, execution.getId())
                     .eq(ExecutionEntity::getTenantId, execution.getTenantId())
                     .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING,
-                            ExecutionStatus.VERIFYING, ExecutionStatus.COMPENSATING)
+                            ExecutionStatus.VERIFYING, ExecutionStatus.OBSERVING,
+                            ExecutionStatus.COMPENSATING)
                     .set(ExecutionEntity::getStatus, ExecutionStatus.UNKNOWN)
                     .set(ExecutionEntity::getErrorCode, "EXECUTION_INTERRUPTED")
                     .set(ExecutionEntity::getCompletedAt, now)

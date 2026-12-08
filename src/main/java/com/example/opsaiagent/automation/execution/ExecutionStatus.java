@@ -17,6 +17,8 @@ public final class ExecutionStatus {
     public static final String EXECUTING = "EXECUTING";
     /** 验证对账中。 */
     public static final String VERIFYING = "VERIFYING";
+    /** 观察中：初步对账通过，进入观察窗等待定时复检健康与告警。 */
+    public static final String OBSERVING = "OBSERVING";
     /** 成功终态。 */
     public static final String SUCCEEDED = "SUCCEEDED";
     /** 失败终态，转人工接管。 */
@@ -60,7 +62,8 @@ public final class ExecutionStatus {
             DRY_RUN_READY, Set.of(APPROVED, CANCELED, UNKNOWN),
             APPROVED, Set.of(EXECUTING, CANCELED, UNKNOWN),
             EXECUTING, Set.of(VERIFYING, FAILED, UNKNOWN),
-            VERIFYING, Set.of(SUCCEEDED, FAILED, UNKNOWN),
+            VERIFYING, Set.of(OBSERVING, FAILED, UNKNOWN),
+            OBSERVING, Set.of(SUCCEEDED, FAILED, UNKNOWN),
             FAILED, Set.of(COMPENSATING, UNKNOWN),
             COMPENSATING, Set.of(COMPENSATED, FAILED, UNKNOWN));
 
