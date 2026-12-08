@@ -59,7 +59,10 @@ public enum ErrorCode {
     EXECUTION_ADAPTER_UNBOUND(1050, "对应变更适配器未绑定"),
     EXECUTION_DEPLOY_MODE_UNSUPPORTED(1051, "部署方式暂未接入"),
     EXECUTION_ARTIFACT_REQUIRED(1052, "缺少部署产物"),
-    EXECUTION_TARGET_NOT_CONFIGURED(1053, "服务未配置本机部署目标");
+    EXECUTION_TARGET_NOT_CONFIGURED(1053, "服务未配置本机部署目标"),
+    EXECUTION_DISPATCH_FAILED(1054, "执行任务提交失败，请稍后重试"),
+    EXECUTION_RUNTIME_ERROR(1055, "执行过程发生未预期异常"),
+    EXECUTION_INTERRUPTED(1056, "应用重启导致执行中断，结果未知");
 
     private final int code;
     private final String message;

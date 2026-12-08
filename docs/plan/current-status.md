@@ -87,6 +87,19 @@
 | 本机进程操作器（PID 文件管理、原子替换、ProcessBuilder 直启不经 shell、健康端点轮询） | `execution/LocalProcessOperator.java` | — |
 | 配置示例 | `application.yml` `ops-agent.execution.local.*`（默认 targets 为空，不登记不部署） | — |
 
+### 4d. 执行异步化与重启兜底（2026-12-08 新增，M2.2）
+
+> 边界：部署 / 回退编排不再占用 HTTP 请求线程。接口在条件抢占 `APPROVED → EXECUTING` 后立即返回执行中状态，编排交专用线程池后台执行，结论由后台任务按记录 ID + 租户 + 令牌条件回写终态；前端详情页轮询终态。补偿链路真实化、容器化部署仍为后续项。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 执行专用线程池（独立于 SSE 的 MVC 异步池，上下文装饰器传递租户/部门/用户，停机等待 30s，队列满 AbortPolicy） | `execution/config/ExecutionAsyncConfig.java`（bean `executionExecutor`，前缀 `exec-run-`） | — |
+| 前台抢占 + 后台派发（准入校验后条件更新为 EXECUTING 并写执行人/开始时间，提交后台任务；线程池拒绝则回滚 APPROVED 并提示重试） | `ExecutionService.execute`、`ExecutionStateWriter.claimForExecution / rollbackToApproved`、`ExecutionRunner.run` | 详情页触发后提示「已提交后台执行，正在编排…」 |
+| 后台编排与终态回写（后台重新加载记录，跑编排器，按令牌 + EXECUTING/VERIFYING 条件落 SUCCEEDED/FAILED；并发已终态不覆盖） | `ExecutionRunner`、`ExecutionStateWriter.finalizeOutcome / finalizeFailure` | — |
+| 未预期异常兜底（后台任务抛 Throwable 时落 FAILED，写错误码与截断摘要，不悬挂执行中） | `ExecutionRunner.run` catch 分支、错误码 1055 `EXECUTION_RUNTIME_ERROR` | — |
+| 重启兜底（启动扫描遗留 EXECUTING/VERIFYING 记录，标记 UNKNOWN「结果未知、转人工」，系统级扫描不按租户过滤） | `ExecutionRecoveryRunner`、`ExecutionStateWriter.markInterrupted`、错误码 1056 `EXECUTION_INTERRUPTED` | 详情页/列表「状态未知」标签 |
+| 执行中自动轮询（进行中状态定时拉取详情，终态停止；重复触发禁用；组件卸载清理定时器；请求重叠守卫） | — | `ExecutionDetail.vue` 轮询定时器、`isActive`/`startPolling`/`stopPolling`、执行中禁用按钮 |
+
 
 ### 5. RBAC、安全与横切能力
 
@@ -124,6 +137,11 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-08（M2.2 执行异步化）：后端全量回归 1288 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。本机真实环境复核：
+  - 触发接口在条件抢占后约 145ms 返回 `EXECUTING`，不再被停进程 / 备份 / 替换 / 拉起 / 健康轮询等外部动作阻塞；编排由 `exec-run-*` 后台线程执行并回写终态。
+  - 后台任务未预期异常被兜底落 `FAILED`（错误码 `EXECUTION_RUNTIME_ERROR`），记录不悬挂；线程池拒绝时抢占记录回滚 `APPROVED`。
+  - 重启兜底：遗留 `EXECUTING/VERIFYING` 记录在应用启动时被扫描并标记 `UNKNOWN`（`EXECUTION_INTERRUPTED`），日志记录兜底条数。
+  - 说明：本次复核复用了上轮 E2E 的 ROLLBACK 记录，其历史步骤残留触发步骤号唯一键冲突，属复用旧记录的脏数据场景；新建记录流程步骤为空，不受影响。成功部署链路仍以上一轮 M2.1 三闭环为准。
 - 2026-12-08（M2.1 本机通道 E2E 验收）：后端全量回归 166 个测试类、1276 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过。本机真实环境三链路闭环观察：
   - REDEPLOY 基线 v1.0.0：建记录 → 上传探针 jar → dry-run `LOCAL_PRECHECK_PASSED` → 二次批准 → 执行 `LOCAL_DEPLOY_DONE` → 对账 `LOCAL_VERIFY_PASSED`，探针健康 UP、根路径版本 1.0.0，运行 jar / PID 文件就位。
   - REDEPLOY 升级 v2.0.0：停旧进程树 → 备份 v1 快照进 `backups/<svc>/` → 替换 v2 → 拉起 → 对账通过，探针版本 2.0.0 UP，旧进程退出无孤儿。

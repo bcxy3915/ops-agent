@@ -50,3 +50,5 @@ application-local.yml
 /docs/version
 /docs/migration
 .runtime/
+
+/data/

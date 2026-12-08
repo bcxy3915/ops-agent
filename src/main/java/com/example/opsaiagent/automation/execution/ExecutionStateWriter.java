@@ -1,0 +1,147 @@
+package com.example.opsaiagent.automation.execution;
+
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.example.opsaiagent.common.error.ErrorCode;
+import com.example.opsaiagent.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Collection;
+
+/**
+ * 执行记录状态回写。
+ *
+ * 所有迁移均按记录 ID + 租户 + 执行令牌做条件更新，避免旧令牌或并发覆盖终态；
+ * 编排外部动作不在本组件事务内执行，这里只做短事务的状态落库。
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ExecutionStateWriter {
+
+    private static final String VERIFY_NOTE = "结论基于本机适配器对账：健康端点 + 运行文件 SHA-256 比对。";
+    private static final String INTERRUPTED_NOTE = "应用重启时记录仍处于执行 / 验证中，结果未知，请人工接管核对目标实例状态。";
+
+    private final ExecutionMapper executions;
+
+    /**
+     * 抢占执行权：APPROVED → EXECUTING，写入执行人与开始时间。
+     *
+     * @param execution 待执行记录
+     * @param username  当前登录用户
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void claimForExecution(ExecutionEntity execution, String username) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, execution.getId())
+                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.APPROVED)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING)
+                .set(ExecutionEntity::getExecutedBy, username)
+                .set(ExecutionEntity::getStartedAt, now));
+        requireOne(rows);
+    }
+
+    /**
+     * 任务提交被线程池拒绝时，把已抢占的记录退回待执行，便于稍后重试。
+     *
+     * @param id         执行记录 ID
+     * @param tenantId   租户 ID
+     * @param token      执行令牌
+     * @return 回滚影响行数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int rollbackToApproved(String id, String tenantId, String token) {
+        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.APPROVED)
+                .set(ExecutionEntity::getExecutedBy, null)
+                .set(ExecutionEntity::getStartedAt, null));
+    }
+
+    /**
+     * 编排结论落终态：EXECUTING / VERIFYING → SUCCEEDED / FAILED。
+     *
+     * @param id          执行记录 ID
+     * @param tenantId    租户 ID
+     * @param token       执行令牌
+     * @param succeeded   编排是否通过
+     * @param code        结论码
+     * @param observation 观察窗说明
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeOutcome(String id, String tenantId, String token,
+                                boolean succeeded, String code, String observation) {
+        String target = succeeded ? ExecutionStatus.SUCCEEDED : ExecutionStatus.FAILED;
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING)
+                .set(ExecutionEntity::getStatus, target)
+                .set(ExecutionEntity::getErrorCode, code)
+                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(ExecutionEntity::getObservationNote, observation == null ? VERIFY_NOTE : observation));
+        if (rows != 1) {
+            // 记录已被并发取消 / 迁移到终态：不覆盖既有结论。
+            log.warn("执行记录 {} 终态回写跳过，影响行数 {}", id, rows);
+        }
+    }
+
+    /**
+     * 后台任务抛出未预期异常时兜底落 FAILED，避免记录悬挂在执行中。
+     *
+     * @param id      执行记录 ID
+     * @param tenantId 租户 ID
+     * @param token   执行令牌
+     * @param code    错误码
+     * @param message 异常摘要（脱敏后落库）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeFailure(String id, String tenantId, String token, String code, String message) {
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.FAILED)
+                .set(ExecutionEntity::getErrorCode, code)
+                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(ExecutionEntity::getObservationNote, message));
+        if (rows != 1) {
+            log.warn("执行记录 {} 失败兜底跳过，影响行数 {}", id, rows);
+        }
+    }
+
+    /**
+     * 启动兜底：把上次进程遗留的执行中 / 验证中记录标记为 UNKNOWN（结果未知，转人工）。
+     *
+     * @param hanging 遗留记录列表
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void markInterrupted(Collection<ExecutionEntity> hanging) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        for (ExecutionEntity execution : hanging) {
+            executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                    .eq(ExecutionEntity::getId, execution.getId())
+                    .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                    .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING)
+                    .set(ExecutionEntity::getStatus, ExecutionStatus.UNKNOWN)
+                    .set(ExecutionEntity::getErrorCode, "EXECUTION_INTERRUPTED")
+                    .set(ExecutionEntity::getCompletedAt, now)
+                    .set(ExecutionEntity::getObservationNote, INTERRUPTED_NOTE));
+        }
+    }
+
+    private void requireOne(int rows) {
+        if (rows != 1) throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID);
+    }
+}

@@ -32,6 +32,7 @@
 | jar 上传通道 | API 直传落制品目录（按执行记录分组），SHA-256 登记、文件名白名单、防穿越 | 制品库 / 镜像仓库对接；镜像 tag 版本快照策略 |
 | 回退版本存储 | 服务器本地 `backups/<serviceId>/` 时间戳快照，回退前再备份当前包，targetVersion 前缀匹配 | 快照跨环境可追溯、保留最近 N 份策略、快照清理规则 |
 | 观察窗与补偿 | 对账步骤记录健康端点 UP、运行文件 digest 一致；补偿状态枚举与 UI 预留 | 定时观察任务、有限自动补偿与人工接管触发条件（P4） |
+| 执行执行模型 | 已异步化（2026-12-08 M2.2）：专用线程池后台编排、接口抢占后返回执行中、前端轮询终态、后台异常兜底 FAILED、重启遗留记录标 UNKNOWN | 任务租约与执行超时、在途调用取消语义、后台步骤实时推送（替代定时轮询）、多实例下任务归属 |
 
 ## 3. 数据脚本与初始化
 - 核对 `init-scripts/mysql/schema.sql` 是否包含 `ops_agent_task`、`ops_agent_step`、`ops_agent_evidence`、`ops_agent_recommendation`、`ops_agent_execution`、`ops_agent_execution_step` 各表；迁移脚本仅用于已有环境补齐。

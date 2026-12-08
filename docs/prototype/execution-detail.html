@@ -190,7 +190,7 @@ function render(){
  let actions='';
  if(d.status==='PENDING_DRYRUN')actions=`${d.action==='REDEPLOY'&&!d.artifact?`<button class="btn" onclick="openUpload()">上传产物</button>`:''}<button class="btn btn-primary" onclick="toast('原型：生成 dry-run 只读预检')">生成预览</button><button class="btn" onclick="toast('原型：取消执行')">取消</button>`;
  else if(d.status==='DRY_RUN_READY')actions=`<button class="btn" onclick="toast('原型：取消执行')">取消</button> <button class="btn btn-primary" onclick="toast('原型：二次批准并进入执行')">批准执行</button>`;
- else if(d.status==='EXECUTING'||d.status==='VERIFYING')actions=`<button class="btn" onclick="toast('原型：结果未知时禁止重复触发')">查看观察窗</button>`;
+ else if(d.status==='EXECUTING'||d.status==='VERIFYING')actions=`<button class="btn" disabled>执行中…</button><span class="muted small">编排在后台线程执行，页面定时刷新直至终态；结果未知前禁止重复触发</span>`;
  else if(d.status==='FAILED')actions=`<button class="btn" onclick="toast('原型：转人工接管记录已留痕')">人工接管</button>`;
  else actions=`<span class="muted small">当前状态无可执行操作</span>`;
  document.getElementById('detail').innerHTML=`
@@ -218,7 +218,7 @@ function render(){
  <section class="block"><h3>验证器与观察窗</h3><div class="verdict ${verdictCls}">${d.verdict.text}</div></section>
 
  <section class="block"><h3>操作</h3><div class="actions">${actions}</div>
- <div class="note">当前为 M2.1 本机部署阶段：dry-run 预检真实读取部署目标配置与健康端点；部署 / 回退在本机白名单适配器内执行（停进程 → 备份 → 替换 → 拉起 → 健康验证）。容器化与云服务器部署为预留口子，选择后提示"待接入"。</div></section>`;
+ <div class="note">当前为 M2.1 本机部署阶段：dry-run 预检真实读取部署目标配置与健康端点；部署 / 回退在本机白名单适配器内执行（停进程 → 备份 → 替换 → 拉起 → 健康验证）。编排提交后台线程池，接口返回执行中状态、前端轮询终态；进程重启遗留的执行中记录启动时标记为结果未知。容器化与云服务器部署为预留口子，选择后提示"待接入"。</div></section>`;
 }
 document.getElementById('scenario').onchange=e=>{current=DATA.find(x=>x.id===e.target.value);render();};
 function openUpload(){document.getElementById('uploadMask').classList.add('show');document.getElementById('uploadModal').classList.add('show');}

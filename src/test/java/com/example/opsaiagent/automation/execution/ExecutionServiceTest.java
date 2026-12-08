@@ -18,6 +18,8 @@ import org.mockito.Mockito;
 import org.mockito.MockedStatic;
 
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,8 +36,11 @@ class ExecutionServiceTest {
     private final ExecutionOrchestrator orchestrator = mock(ExecutionOrchestrator.class);
     private final InspectionService inspection = mock(InspectionService.class);
     private final DataScope scope = mock(DataScope.class);
+    private final ExecutionStateWriter stateWriter = mock(ExecutionStateWriter.class);
+    private final ExecutionRunner runner = mock(ExecutionRunner.class);
+    private final Executor executor = mock(Executor.class);
     private final ExecutionService service = new ExecutionService(executions, steps, recommendations,
-            orchestrator, inspection, scope, new ObjectMapper());
+            orchestrator, inspection, scope, new ObjectMapper(), stateWriter, runner, executor);
 
     @BeforeAll
     static void initTableInfo() {
@@ -285,24 +290,44 @@ class ExecutionServiceTest {
     }
 
     /**
-     * 编排验证通过后记录置为成功终态。
+     * 二次批准后触发执行：抢占为执行中并提交后台线程池，接口立即返回执行中状态；
+     * 编排与终态回写由后台任务完成，服务层不直接调用编排器。
      * 无入参。
      */
     @Test
-    void executeSucceedsAfterVerification() {
+    void executeClaimsAndDispatchesToBackground() {
         when(executions.selectOne(any()))
                 .thenReturn(execution(ExecutionStatus.APPROVED, "ROLLBACK"))
-                .thenReturn(execution(ExecutionStatus.SUCCEEDED, "ROLLBACK"));
-        when(orchestrator.executeAndVerify(any()))
-                .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(true, "VERIFY_PASSED", "对账通过"));
-        when(executions.update(any(), any())).thenReturn(1);
+                .thenReturn(execution(ExecutionStatus.EXECUTING, "ROLLBACK"));
         when(steps.selectList(any())).thenReturn(List.of());
 
         try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::getCurrentUsername).thenReturn("ops-a");
             var detail = service.execute("exec-1");
-            assertThat(detail.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+            assertThat(detail.status()).isEqualTo(ExecutionStatus.EXECUTING);
         }
+        Mockito.verify(stateWriter).claimForExecution(any(), org.mockito.ArgumentMatchers.eq("ops-a"));
+        Mockito.verify(executor).execute(any(Runnable.class));
+        Mockito.verify(orchestrator, Mockito.never()).executeAndVerify(any());
+    }
+
+    /**
+     * 后台线程池拒绝任务时，把记录退回待执行并抛出派发失败，不悬挂在执行中。
+     * 无入参。
+     */
+    @Test
+    void executeDispatchRejectedRollsBackToApproved() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.APPROVED, "ROLLBACK"));
+        Mockito.doThrow(new RejectedExecutionException("queue full")).when(executor).execute(any(Runnable.class));
+
+        try (MockedStatic<SecurityUtils> sec = Mockito.mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("ops-a");
+            assertThatThrownBy(() -> service.execute("exec-1"))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_DISPATCH_FAILED);
+        }
+        Mockito.verify(stateWriter).rollbackToApproved("exec-1", "t1", "token-1");
+        Mockito.verify(orchestrator, Mockito.never()).executeAndVerify(any());
     }
 
     /**

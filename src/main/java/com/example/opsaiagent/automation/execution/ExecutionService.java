@@ -13,7 +13,7 @@ import com.example.opsaiagent.inspection.service.InspectionService;
 import com.example.opsaiagent.rbac.service.DataScope;
 import com.example.opsaiagent.security.util.SecurityUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,13 +22,15 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * 受控变更执行服务。
- * 建议审核通过只是准入条件；进入执行器仍需 dry-run 预览 + 二次批准，适配器当前为占位，不产生真实变更。
+ * 建议审核通过只是准入条件；进入执行器仍需 dry-run 预览 + 二次批准。
+ * 部署 / 回退编排提交到专用线程池后台执行，接口在抢占成功后立即返回执行中状态，前端轮询终态。
  */
 @Service
-@RequiredArgsConstructor
 public class ExecutionService {
 
     private static final Set<String> LISTABLE_STATUS = Set.of(
@@ -44,6 +46,31 @@ public class ExecutionService {
     private final InspectionService inspection;
     private final DataScope scope;
     private final ObjectMapper mapper;
+    private final ExecutionStateWriter stateWriter;
+    private final ExecutionRunner runner;
+    private final Executor executor;
+
+    public ExecutionService(ExecutionMapper executions,
+                             ExecutionStepMapper steps,
+                             RecommendationMapper recommendations,
+                             ExecutionOrchestrator orchestrator,
+                             InspectionService inspection,
+                             DataScope scope,
+                             ObjectMapper mapper,
+                             ExecutionStateWriter stateWriter,
+                             ExecutionRunner runner,
+                             @Qualifier("executionExecutor") Executor executor) {
+        this.executions = executions;
+        this.steps = steps;
+        this.recommendations = recommendations;
+        this.orchestrator = orchestrator;
+        this.inspection = inspection;
+        this.scope = scope;
+        this.mapper = mapper;
+        this.stateWriter = stateWriter;
+        this.runner = runner;
+        this.executor = executor;
+    }
 
     /**
      * 由审核通过的可执行建议生成执行记录（待预览状态）；不触发任何预检。
@@ -142,32 +169,27 @@ public class ExecutionService {
     }
 
     /**
-     * 触发受控执行：编排部署与验证对账；本机适配器执行停进程 → 备份 → 替换 → 拉起 → 健康对账。
+     * 触发受控执行：先条件抢占 APPROVED → EXECUTING，再把部署 / 验证编排提交到专用线程池后台执行。
+     * 接口在派发成功后立即返回执行中状态；编排结论由后台任务回写终态，前端轮询获取。
+     *
      * @param executionId 执行记录 ID
-     * @return 更新后的执行详情
+     * @return 执行中状态的执行详情
      */
-    @Transactional(rollbackFor = Exception.class)
     public ExecutionDetail execute(String executionId) {
         ExecutionEntity execution = visible(executionId);
         if (!ExecutionStatus.APPROVED.equals(execution.getStatus())) {
             throw new BusinessException(ErrorCode.EXECUTION_NOT_APPROVED, "执行尚未通过二次批准");
         }
-        requireOne(executions.update(null, runningTransition(execution, ExecutionStatus.EXECUTING)
-                .set(ExecutionEntity::getExecutedBy, requireUsername())));
-
-        ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.executeAndVerify(execution);
-
-        String target = outcome.succeeded() ? ExecutionStatus.SUCCEEDED : ExecutionStatus.FAILED;
-        requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
-                .eq(ExecutionEntity::getId, execution.getId())
-                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
-                .eq(ExecutionEntity::getExecutionToken, execution.getExecutionToken())
-                .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING, ExecutionStatus.VERIFYING)
-                .set(ExecutionEntity::getStatus, target)
-                .set(ExecutionEntity::getErrorCode, outcome.code())
-                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
-                .set(ExecutionEntity::getObservationNote,
-                        "结论基于本机适配器对账：健康端点 + 运行文件 SHA-256 比对。")));
+        String username = requireUsername();
+        stateWriter.claimForExecution(execution, username);
+        try {
+            executor.execute(() -> runner.run(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken()));
+        } catch (RejectedExecutionException ex) {
+            stateWriter.rollbackToApproved(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken());
+            throw new BusinessException(ErrorCode.EXECUTION_DISPATCH_FAILED, "执行线程繁忙，请稍后重试", ex);
+        }
         return detail(executionId);
     }
 
@@ -259,14 +281,6 @@ public class ExecutionService {
         if (active != null && active > 0) {
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "该建议已存在进行中的执行记录");
         }
-    }
-
-    private LambdaUpdateWrapper<ExecutionEntity> runningTransition(ExecutionEntity execution, String target) {
-        return new LambdaUpdateWrapper<ExecutionEntity>()
-                .eq(ExecutionEntity::getId, execution.getId())
-                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
-                .eq(ExecutionEntity::getStatus, ExecutionStatus.APPROVED)
-                .set(ExecutionEntity::getStatus, target);
     }
 
     private RecommendationEntity visibleRecommendation(String recommendationId) {
