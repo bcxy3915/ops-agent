@@ -102,7 +102,7 @@
 
 ## P5：多部署方式接入（M2.1 已留口子，待单独立项）
 
-**现状（2026-12-07，M2.1）**：部署方式字段 `deploy_mode` 已进入执行记录（LOCAL / CONTAINER / CLOUD），前后端均已留口子——前端部署方式弹窗可选本机部署，容器化与云服务器部署为禁用态预留；后端 `SUPPORTED_DEPLOY_MODES` 仅含 LOCAL，传入 CONTAINER / CLOUD 会得到 1051「部署方式暂未接入」。本机部署（主机 jar 进程）已全量实现：jar 走 API 直传落制品目录（按执行记录分组、SHA-256 登记），部署链路为停进程 → 备份旧包 → 替换 → 拉起 → 健康对账，回退直接从制品目录的版本快照（backups/<serviceId>/）取历史包。
+**现状（2026-12-07，M2.1；2026-12-08 本机 E2E 复验）**：部署方式字段 `deploy_mode` 已进入执行记录（LOCAL / CONTAINER / CLOUD），前后端均已留口子——前端部署方式弹窗可选本机部署，容器化与云服务器部署为禁用态预留；后端 `SUPPORTED_DEPLOY_MODES` 仅含 LOCAL，传入 CONTAINER / CLOUD 会得到 1051「部署方式暂未接入」。本机部署（主机 jar 进程）已全量实现并在本机真实环境端到端跑通：jar 走 API 直传落制品目录（按执行记录分组、SHA-256 登记），部署链路为停进程 → 备份旧包 → 替换 → 拉起 → 健康对账，回退直接从制品目录的版本快照（backups/<serviceId>/）取历史包；2026-12-08 完成 REDEPLOY 基线 v1 → 升级 v2 → ROLLBACK 回退 v1 三链路闭环，终态均 SUCCEEDED。
 
 ### P5.1 容器化部署（CONTAINER）
 

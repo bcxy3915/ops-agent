@@ -53,7 +53,9 @@ class ArtifactStoreTest {
         assertThat(stored.name()).isEqualTo("fix-1.0.0.jar");
         assertThat(stored.size()).isEqualTo(content.length);
         assertThat(stored.digest()).hasSize(64);
-        assertThat(Files.isRegularFile(tempDir.resolve("exec-1").resolve("fix-1.0.0.jar"))).isTrue();
+        Path onDisk = tempDir.resolve("exec-1").resolve("fix-1.0.0.jar");
+        assertThat(Files.isRegularFile(onDisk)).isTrue();
+        assertThat(Files.readAllBytes(onDisk)).isEqualTo(content);
 
         byte[] hash = MessageDigest.getInstance("SHA-256").digest(content);
         assertThat(stored.digest()).isEqualTo(java.util.HexFormat.of().formatHex(hash));

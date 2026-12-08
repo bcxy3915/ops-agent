@@ -75,7 +75,7 @@ public class LocalDeployAdapter implements ChangeAdapter {
             operator.start(target);
             checks.add(new CheckItem("拉起进程", "按配置命令启动", "已拉起", true));
         } catch (Exception e) {
-            log.warn("本机部署失败: {}", e.getMessage());
+            log.warn("本机部署失败: {}", e.getMessage(), e);
             return new AdapterResult(false, "LOCAL_DEPLOY_FAILED",
                     "本机部署中断：" + e.getMessage(), true, checks);
         }

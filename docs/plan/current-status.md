@@ -74,7 +74,7 @@
 
 ### 4c. 本机部署与回退真实闭环（2026-12-07 新增，M2.1）
 
-> 边界：本机部署（LOCAL）已全量实现并跑通闭环；容器化（CONTAINER）与云服务器部署（CLOUD）为预留口子——前端可选但禁用、后端返回 1051「部署方式暂未接入」，具体设计见 roadmap.md P5。真实 DB 迁移与端到端联调待测试环境。
+> 边界：本机部署（LOCAL）通道已在本机真实环境端到端跑通（2026-12-08，MySQL/ES 容器 + 后端 18080 + 前端 8888 + 本机探针 18081，REDEPLOY 基线 v1 → 升级 v2 → ROLLBACK 回退 v1 三链路均终态 SUCCEEDED）；容器化（CONTAINER）与云服务器部署（CLOUD）为预留口子——前端可选但禁用、后端返回 1051「部署方式暂未接入」，具体设计见 roadmap.md P5。
 
 | 能力 | 后端证据 | 前端证据 |
 |---|---|---|
@@ -124,6 +124,11 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-08（M2.1 本机通道 E2E 验收）：后端全量回归 166 个测试类、1276 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过。本机真实环境三链路闭环观察：
+  - REDEPLOY 基线 v1.0.0：建记录 → 上传探针 jar → dry-run `LOCAL_PRECHECK_PASSED` → 二次批准 → 执行 `LOCAL_DEPLOY_DONE` → 对账 `LOCAL_VERIFY_PASSED`，探针健康 UP、根路径版本 1.0.0，运行 jar / PID 文件就位。
+  - REDEPLOY 升级 v2.0.0：停旧进程树 → 备份 v1 快照进 `backups/<svc>/` → 替换 v2 → 拉起 → 对账通过，探针版本 2.0.0 UP，旧进程退出无孤儿。
+  - ROLLBACK 回退：dry-run 识别历史快照 → 批准 → 从快照恢复 → 对账 `LOCAL_ROLLBACK_VERIFY_PASSED`，探针回到 1.0.0 UP，回退前当前包再备份一份。
+  - 本轮修复两处本机部署真实缺陷：① `LocalProcessOperator.stop()` 仅杀启动器父进程、未递归终止 JVM 子进程树，改为先后代后根逐个 `destroyForcibly` 并等待退出；② 进程退出后 Windows 文件句柄/锁释放有延迟，紧接着 `Files.move` 覆盖运行 jar 抛 `AccessDeniedException`，`replaceJar` 对占用类异常做有限次退避重试（5 次、300ms），并在适配器日志保留完整异常堆栈、业务异常保留根因链。
 - 2026-12-07（M2 骨架交付时）：后端执行服务 8 用例、编排器 3 用例通过；后端全量回归 165 个测试类 Failures 0 / Errors 0；前端 `npm run build` 通过、`npm test` 81/81 通过。
 - 2026-12-07（M1 交付时）：后端专项测试通过——SQL 分析器 4 用例、排障编排器 6 用例、建议服务 4 用例；前端 `npm run build` 通过、`npm test` 81/81 通过（含 ServiceDiagnosisDrawer 11 个既有行为合同用例）。
 - 2026-12-07 修复两处预先存在的测试基线问题（均与 M1 无关，属历史遗留）：

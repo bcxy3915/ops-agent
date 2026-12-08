@@ -6,11 +6,12 @@ import com.example.opsaiagent.exception.BusinessException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -62,11 +63,11 @@ public class ArtifactStore {
                 throw new BusinessException(ErrorCode.INVALID_PARAMETER, "产物文件名不合法");
             }
             String digest;
-            try (InputStream in = file.getInputStream()) {
-                digest = sha256(in);
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-            return new StoredArtifact(name, file.getSize(), digest, target);
+            // 一次性读入字节：先算摘要再写盘，避免流被摘要消费后落盘空文件。
+            byte[] bytes = file.getBytes();
+            digest = sha256(new ByteArrayInputStream(bytes));
+            Files.write(target, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            return new StoredArtifact(name, bytes.length, digest, target);
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "产物保存失败，请重试");
         }

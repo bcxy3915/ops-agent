@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** 验证本机部署目标白名单、备份 / 替换与校验逻辑，使用临时目录，不拉起真实进程。 */
 class LocalProcessOperatorTest {
@@ -108,6 +109,20 @@ class LocalProcessOperatorTest {
     }
 
     /**
+     * 来源制品缺失时抛出业务异常，并保留底层 IO 根因，便于排查。
+     * 无入参。
+     */
+    @Test
+    void replaceJarMissingArtifactSurfacesCause() {
+        Path missing = tempDir.resolve("no-such.jar");
+        Throwable thrown = catchThrowable(() -> operator.replaceJar(target, missing));
+        assertThat(thrown).isInstanceOf(BusinessException.class);
+        assertThat(((BusinessException) thrown).getErrorCode())
+                .isEqualTo(ErrorCode.EXECUTION_STATE_INVALID);
+        assertThat(thrown.getCause()).isInstanceOf(java.nio.file.NoSuchFileException.class);
+    }
+
+    /**
      * 文件 SHA-256 与标准摘要一致。
      * 无入参。
      */
@@ -142,6 +157,28 @@ class LocalProcessOperatorTest {
         bad.setJarName("app.jar");
         bad.setStartCommand("java -jar app.jar");
         assertThatThrownBy(() -> operator.start(bad))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_TARGET_NOT_CONFIGURED);
+    }
+
+    /**
+     * jar 路径含空格时整体保留为单个 argv，不被二次切分。
+     * 无入参。
+     */
+    @Test
+    void resolveCommandKeepsSpacedJarPathAsSingleArg() {
+        Path jar = Path.of("D:\\my projects\\java ai\\ops-agent\\app.jar");
+        String[] args = operator.resolveCommand("java -jar {jar}", jar);
+        assertThat(args).containsExactly("java", "-jar", jar.toString());
+    }
+
+    /**
+     * 命令模板缺少占位符直接拒绝。
+     * 无入参。
+     */
+    @Test
+    void resolveCommandRejectsMissingPlaceholder() {
+        assertThatThrownBy(() -> operator.resolveCommand("java -jar app.jar", Path.of("a.jar")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.EXECUTION_TARGET_NOT_CONFIGURED);
     }

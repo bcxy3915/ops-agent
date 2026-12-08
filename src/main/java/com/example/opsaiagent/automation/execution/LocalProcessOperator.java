@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -40,6 +41,12 @@ import java.util.stream.Stream;
 public class LocalProcessOperator {
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    /** 替换运行 jar 时，目标文件被占用的最大重试次数。 */
+    private static final int MOVE_RETRY_LIMIT = 5;
+
+    /** 占用重试之间的退避间隔（毫秒），等待旧进程退出后文件句柄释放。 */
+    private static final long MOVE_RETRY_INTERVAL_MS = 300;
 
     private final LocalDeployProperties properties;
 
@@ -84,6 +91,8 @@ public class LocalProcessOperator {
 
     /**
      * 停止运行中的进程（按 PID 文件，跨平台 ProcessHandle）；无 PID 文件视为未运行。
+     * 终止时递归清理整棵进程树：启动器（如 javapath shim）可能 fork 出真正的 JVM 子进程，
+     * 只杀父进程会让子 JVM 成为孤儿继续独占运行 jar，导致后续替换文件被拒。
      * @param target 部署目标
      * @return 是否实际停止了进程
      */
@@ -95,13 +104,35 @@ public class LocalProcessOperator {
         try {
             long pid = Long.parseLong(Files.readString(pidFile).trim());
             Optional<ProcessHandle> handle = ProcessHandle.of(pid);
-            handle.ifPresent(ProcessHandle::destroyForcibly);
-            boolean exited = handle.map(h -> waitForExit(h, 15)).orElse(true);
+            if (handle.isEmpty()) {
+                Files.deleteIfExists(pidFile);
+                return true;
+            }
+            ProcessHandle root = handle.get();
+            List<ProcessHandle> descendants = terminateTree(root);
+            boolean exited = waitForExit(root, 15);
+            descendants.forEach(child -> waitForExit(child, 5));
             Files.deleteIfExists(pidFile);
             return exited;
         } catch (Exception e) {
             log.warn("停止进程失败: {}", e.getMessage());
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "停止旧进程失败，已中止变更");
+        }
+    }
+
+    /** 递归终止根进程及其全部后代进程，先子后父，避免子进程成为孤儿；返回后代句柄以便等待退出。 */
+    private List<ProcessHandle> terminateTree(ProcessHandle root) {
+        List<ProcessHandle> descendants = root.descendants().toList();
+        descendants.forEach(this::destroyForcibly);
+        destroyForcibly(root);
+        return descendants;
+    }
+
+    private void destroyForcibly(ProcessHandle handle) {
+        try {
+            handle.destroyForcibly();
+        } catch (Exception ignored) {
+            // 进程可能已退出，忽略终止失败
         }
     }
 
@@ -172,6 +203,8 @@ public class LocalProcessOperator {
 
     /**
      * 用来源 jar 替换运行 jar（原子：先写临时文件再移动）。
+     * 旧进程刚退出时，Windows 上运行 jar 的文件句柄/锁可能尚未释放，移动目标会抛
+     * {@link AccessDeniedException}；对这类占用异常做有限次退避重试，覆盖句柄释放窗口。
      * @param target 部署目标
      * @param source 来源 jar
      */
@@ -181,10 +214,36 @@ public class LocalProcessOperator {
             Files.createDirectories(dir);
             Path tmp = dir.resolve(target.getJarName() + ".incoming").normalize();
             Files.copy(source, tmp, StandardCopyOption.REPLACE_EXISTING);
-            Files.move(tmp, jarPath(target), StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
+            moveWithRetry(target, tmp);
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "替换运行 jar 失败");
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "替换运行 jar 失败", e);
+        }
+    }
+
+    /** 移动临时 jar 到运行位置；目标被占用时退避重试，其余 IO 异常直接抛出。 */
+    private void moveWithRetry(LocalDeployProperties.Target target, Path tmp) throws IOException {
+        AccessDeniedException last = null;
+        for (int attempt = 1; attempt <= MOVE_RETRY_LIMIT; attempt++) {
+            try {
+                Files.move(tmp, jarPath(target), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (AccessDeniedException e) {
+                last = e;
+                if (attempt < MOVE_RETRY_LIMIT) {
+                    sleepBeforeRetry();
+                }
+            }
+        }
+        throw last != null ? last : new IOException("替换运行 jar 失败");
+    }
+
+    private void sleepBeforeRetry() {
+        try {
+            Thread.sleep(MOVE_RETRY_INTERVAL_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "替换运行 jar 被中断", e);
         }
     }
 
@@ -194,13 +253,8 @@ public class LocalProcessOperator {
      * @return 进程句柄
      */
     public Process start(LocalDeployProperties.Target target) {
-        String jar = jarPath(target).toAbsolutePath().toString();
-        String command = target.getStartCommand();
-        if (!command.contains("{jar}")) {
-            throw new BusinessException(ErrorCode.EXECUTION_TARGET_NOT_CONFIGURED,
-                    "启动命令缺少 {jar} 占位符");
-        }
-        String[] tokens = command.replace("{jar}", jar).trim().split("\\s+");
+        Path jar = jarPath(target).toAbsolutePath().normalize();
+        String[] tokens = resolveCommand(target.getStartCommand(), jar);
         try {
             ProcessBuilder builder = new ProcessBuilder(tokens);
             builder.directory(workDir(target).toFile());
@@ -213,6 +267,25 @@ public class LocalProcessOperator {
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "拉起进程失败");
         }
+    }
+
+    /**
+     * 解析启动命令为 argv：{jar} 占位符整体替换为 jar 路径，路径含空格也保持单个参数，不做二次切分。
+     * @param command 启动命令模板，须含 {jar} 占位符
+     * @param jar 运行 jar 绝对路径
+     * @return 进程参数数组
+     */
+    String[] resolveCommand(String command, Path jar) {
+        if (command == null || !command.contains("{jar}")) {
+            throw new BusinessException(ErrorCode.EXECUTION_TARGET_NOT_CONFIGURED, "启动命令缺少 {jar} 占位符");
+        }
+        String[] tokens = command.trim().split("\\s+");
+        for (int i = 0; i < tokens.length; i++) {
+            if (tokens[i].contains("{jar}")) {
+                tokens[i] = tokens[i].replace("{jar}", jar.toString());
+            }
+        }
+        return tokens;
     }
 
     /**
@@ -278,13 +351,17 @@ public class LocalProcessOperator {
     }
 
     /**
-     * 工作目录所在磁盘剩余空间。
+     * 工作目录所在磁盘剩余空间；目录尚未创建时先创建再查询。
      * @param target 部署目标
      * @return 可用字节数
      */
     public long usableSpace(LocalDeployProperties.Target target) {
         try {
-            return Files.getFileStore(workDir(target)).getUsableSpace();
+            Path dir = workDir(target);
+            if (!Files.isDirectory(dir)) {
+                Files.createDirectories(dir);
+            }
+            return Files.getFileStore(dir).getUsableSpace();
         } catch (IOException e) {
             return 0;
         }

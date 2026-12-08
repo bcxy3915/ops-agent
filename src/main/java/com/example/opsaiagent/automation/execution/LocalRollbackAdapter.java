@@ -80,7 +80,7 @@ public class LocalRollbackAdapter implements ChangeAdapter {
             operator.start(target);
             checks.add(new CheckItem("拉起进程", "按配置命令启动", "已拉起", true));
         } catch (Exception e) {
-            log.warn("本机回退失败: {}", e.getMessage());
+            log.warn("本机回退失败: {}", e.getMessage(), e);
             return new AdapterResult(false, "LOCAL_ROLLBACK_FAILED",
                     "本机回退中断：" + e.getMessage(), true, checks);
         }
