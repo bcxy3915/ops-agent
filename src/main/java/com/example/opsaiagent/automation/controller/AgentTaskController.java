@@ -9,8 +9,11 @@ import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
 import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
 import com.example.opsaiagent.common.api.ApiResponse;
 import com.example.opsaiagent.ratelimit.annotation.RateLimit;
+import com.example.opsaiagent.runtime.core.TaskEventBus;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -30,6 +34,7 @@ public class AgentTaskController {
     private final AgentTaskQueryService queries;
     private final AutonomousDiagnosisService diagnoses;
     private final TroubleshootService troubleshoots;
+    private final TaskEventBus eventBus;
 
     /**
      * 创建多 Agent 并行排障任务：SQL/日志/指标/探针取证 + 根因综合 + 建议。
@@ -83,6 +88,22 @@ public class AgentTaskController {
     @GetMapping("/{taskId}")
     public ApiResponse<AgentTaskDetail> detail(@PathVariable String taskId) {
         return ApiResponse.success(queries.detail(taskId));
+    }
+
+    /**
+     * 订阅任务详情变更（SSE）：首条推送当前快照，之后状态迁移 / 步骤落库时推送最新详情；终态后关闭流。
+     * 可见性校验与详情接口一致；总线为单实例内存实现，多实例下跨实例推送不保证，前端轮询兜底。
+     *
+     * @param taskId 任务 ID
+     * @return 详情事件流
+     */
+    @Operation(summary = "订阅任务详情变更（SSE）")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:read')")
+    @GetMapping(value = "/{taskId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE + "; charset=utf-8")
+    public Flux<ServerSentEvent<AgentTaskDetail>> events(@PathVariable String taskId) {
+        AgentTaskDetail snapshot = queries.detail(taskId);
+        return Flux.concat(Flux.just(snapshot), eventBus.subscribe(taskId).map(signal -> queries.detail(taskId)))
+                .map(detail -> ServerSentEvent.<AgentTaskDetail>builder(detail).build());
     }
 
     /**

@@ -10,6 +10,8 @@ import com.example.opsaiagent.inspection.dto.LogEvidenceReport;
 import com.example.opsaiagent.inspection.service.InspectionLogService;
 import com.example.opsaiagent.inspection.service.InspectionService;
 import com.example.opsaiagent.inspection.service.InspectionMetricWindowService;
+import com.example.opsaiagent.inspection.dto.SqlAnalysisReport;
+import com.example.opsaiagent.inspection.service.SqlLogAnalyzer;
 import com.example.opsaiagent.ratelimit.annotation.RateLimit;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ public class InspectionController {
     private final InspectionMetricWindowService metricWindows;
     private final BusinessProbeService businessProbes;
     private final InspectionLogService logEvidence;
+    private final SqlLogAnalyzer sqlAnalyzer;
 
     /**
      * 对已绑定服务发起一次实时巡检。
@@ -97,5 +100,25 @@ public class InspectionController {
     public ApiResponse<LogEvidenceReport> logs(@PathVariable String serviceId, @PathVariable String sourceId,
             @RequestParam long startMs, @RequestParam long endMs, @RequestParam(defaultValue = "100") int limit) {
         return ApiResponse.success(logEvidence.read(serviceId, sourceId, startMs, endMs, limit));
+    }
+
+    /**
+     * 查询绑定日志源时间窗内的 SQL 指纹聚合与慢 SQL 标记；只做确定性分析，不执行 SQL。
+     * @param serviceId 已登记服务 ID
+     * @param sourceId 服务端日志源标识
+     * @param startMs 起点毫秒时间戳，包含
+     * @param endMs 终点毫秒时间戳，不包含
+     * @return 统一封装的 SQL 分析证据
+     */
+    @Operation(summary = "受控 SQL 证据分析")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:trigger')")
+    @RateLimit(key = "inspectionSql", limit = 10, period = 60, dimension = RateLimit.Dimension.USER)
+    @AuditLog(operation = "ANALYZE_SQL", description = "查询受控 SQL 分析证据")
+    @GetMapping("/services/{serviceId}/sql-analysis/{sourceId}")
+    public ApiResponse<SqlAnalysisReport> sqlAnalysis(@PathVariable String serviceId,
+                                                       @PathVariable String sourceId,
+                                                       @RequestParam long startMs,
+                                                       @RequestParam long endMs) {
+        return ApiResponse.success(sqlAnalyzer.analyze(serviceId, sourceId, startMs, endMs));
     }
 }

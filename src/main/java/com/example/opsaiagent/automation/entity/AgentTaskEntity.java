@@ -23,6 +23,14 @@ public class AgentTaskEntity {
     private String outcome;
     private String executionToken;
     private String errorCode;
+    /** 持有在途任务的实例标识，多实例归属判定。 */
+    private String ownerInstance;
+    /** 租约到期时刻，UTC；过期视为任务丢失可兜底转人工。 */
+    private LocalDateTime leaseExpireAt;
+    /** 人工取消请求标志：true 表示后台应在步骤间隙协同停止。 */
+    private Boolean cancelRequested;
+    /** 后台任务开始执行时刻，UTC。 */
+    private LocalDateTime startedAt;
     private LocalDateTime createdAt;
     private LocalDateTime completedAt;
 }

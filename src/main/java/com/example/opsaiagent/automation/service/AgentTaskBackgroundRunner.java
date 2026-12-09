@@ -1,0 +1,138 @@
+package com.example.opsaiagent.automation.service;
+
+import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
+import com.example.opsaiagent.automation.diagnosis.DiagnosisLoop;
+import com.example.opsaiagent.automation.entity.AgentTaskEntity;
+import com.example.opsaiagent.automation.recommendation.RecommendationService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootOrchestrator;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
+import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.inspection.service.InspectionService;
+import com.example.opsaiagent.runtime.core.TaskEventBus;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+
+import java.util.Objects;
+import java.util.concurrent.Executor;
+
+/**
+ * 诊断 / 排障 / 巡检任务的后台执行编排。
+ *
+ * 提交后由通用后台线程池调度，HTTP 线程不等待编排完成；上下文由线程池装饰器在提交时捕获、
+ * 后台恢复。编排与模型调用在数据库事务外执行，结果交持久化服务短事务落库；失败兜底标 FAILED，
+ * 终态经事件总线推送前端，轮询作为降级兜底。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AgentTaskBackgroundRunner {
+
+    private final InspectionService inspection;
+    private final InspectionTaskPersistence persistence;
+    private final TroubleshootOrchestrator troubleshootOrchestrator;
+    private final DiagnosisLoop diagnosisLoop;
+    private final RecommendationService recommendations;
+    private final TaskEventBus eventBus;
+    @Qualifier("taskExecutor")
+    private final Executor taskExecutor;
+
+    /**
+     * 提交任务到后台线程池执行；提交成功只代表交接成功，不代表处理完成。
+     *
+     * @param task 已落库的任务记录
+     */
+    public void submit(AgentTaskEntity task) {
+        taskExecutor.execute(() -> run(task));
+    }
+
+    /**
+     * 后台执行任务：重新加载记录做身份与状态校验，按任务类型跑编排并落库。
+     *
+     * @param task 任务记录
+     */
+    private void run(AgentTaskEntity task) {
+        AgentTaskEntity current = persistence.reload(task.getId(), task.getTenantId());
+        if (current == null || !task.getExecutionToken().equals(current.getExecutionToken())) {
+            log.warn("后台任务：记录 {} 令牌已变更或不存在，跳过", task.getId());
+            return;
+        }
+        if (!"RUNNING".equals(current.getStatus())) {
+            log.warn("后台任务：记录 {} 状态为 {}，非执行中，跳过", task.getId(), current.getStatus());
+            return;
+        }
+        try {
+            switch (current.getTaskType() == null ? "" : current.getTaskType()) {
+                case "TROUBLESHOOT" -> runTroubleshoot(current);
+                case "DIAGNOSIS" -> runDiagnosis(current);
+                default -> runInspection(current);
+            }
+        } catch (Exception failure) {
+            try {
+                persistence.fail(current);
+            } catch (Exception saveFailure) {
+                log.warn("任务失败状态未保存，任务 ID：{}，异常类型：{}", current.getId(),
+                        saveFailure.getClass().getSimpleName());
+            }
+            log.warn("后台任务执行失败，任务 ID：{}，异常类型：{}", current.getId(), failure.getClass().getSimpleName());
+        } finally {
+            eventBus.publish(current.getId());
+            eventBus.complete(current.getId());
+        }
+    }
+
+    /**
+     * 后台执行只读巡检并落库。
+     *
+     * @param task 任务记录
+     */
+    private void runInspection(AgentTaskEntity task) throws JsonProcessingException {
+        InspectionReport report = inspection.inspect(task.getServiceId());
+        verifyScope(task);
+        persistence.complete(task, report);
+    }
+
+    /**
+     * 后台执行多专家并行取证与根因综合，落库后生成建议。
+     *
+     * @param task 任务记录
+     */
+    private void runTroubleshoot(AgentTaskEntity task) throws JsonProcessingException {
+        InspectionReport baseline = inspection.inspect(task.getServiceId());
+        verifyScope(task);
+        TroubleshootReport report = troubleshootOrchestrator.run(baseline);
+        persistence.completeTroubleshoot(task, baseline, report);
+        try {
+            recommendations.create(task, report);
+        } catch (Exception recommendationFailure) {
+            log.warn("建议生成失败，不影响排障结果，任务 ID：{}", task.getId());
+        }
+    }
+
+    /**
+     * 后台执行有界自主诊断并落库。
+     *
+     * @param task 任务记录
+     */
+    private void runDiagnosis(AgentTaskEntity task) throws JsonProcessingException {
+        InspectionReport baseline = inspection.inspect(task.getServiceId());
+        verifyScope(task);
+        AutonomousDiagnosisReport result = diagnosisLoop.run(baseline);
+        persistence.completeDiagnosis(task, baseline, result);
+    }
+
+    /**
+     * 复核目标服务归属未在执行期间漂移。
+     *
+     * @param task 任务记录
+     */
+    private void verifyScope(AgentTaskEntity task) {
+        var current = inspection.requireVisibleService(task.getServiceId());
+        if (!Objects.equals(task.getTenantId(), current.getTenantId())
+                || !Objects.equals(task.getDeptId(), current.getDeptId())) {
+            throw new IllegalStateException("任务目标归属已变更");
+        }
+    }
+}

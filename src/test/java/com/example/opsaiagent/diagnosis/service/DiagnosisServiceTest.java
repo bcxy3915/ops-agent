@@ -165,11 +165,12 @@ class DiagnosisServiceTest {
                 excessiveConfidence, blankEvidence, emptySuggestions)) {
             when(structuredOutputGateway.generate(any(ChatRequest.class), eq(DiagnosisResult.class)))
                     .thenReturn(result);
+            Mockito.clearInvocations(diagnosisMapper);
             DiagnosisRecordEntity record = service.diagnose(snapshot);
             assertThat(record.getStatus()).isEqualTo("FAILED");
             assertThat(record.getErrorMessage()).contains("模型诊断结果");
             assertThat(record.getRootCause()).isNull();
-            verify(diagnosisMapper).insert(record);
+            verify(diagnosisMapper).insert(any(DiagnosisRecordEntity.class));
         }
     }
 

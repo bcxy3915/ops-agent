@@ -6,7 +6,7 @@
 
 | 问题 | 当前观察 | 复核动作 |
 |---|---|---|
-| AI 框架 | `pom.xml` 与 `application.yml` 使用 LangChain4j 1.23.0；部分旧文档和旧 README 写成 Spring AI / Spring AI 1.1.0 | 以源码 import、配置类和依赖为准，确认是否仍保留 Spring AI 兼容依赖；删除过时框架描述 |
+| AI 框架 | `pom.xml` 与 `application.yml` 使用 LangChain4j 1.23.0；已决定不引入 / 不考虑 Spring AI，`ai/adapter/springai/` 旧适配目录尚未清理 | 后续清理残留 Spring AI 适配代码与依赖，确认无引用后删除过时框架描述 |
 | 业务数据库 | 当前默认 `application.yml` 指向 MySQL 8.4 `localhost:23306/opsdb`；根目录旧 `schema.sql` 是 PostgreSQL 结构，Compose 中 PG 为 `legacy` profile | 确认全新环境初始化只使用 `init-scripts/mysql/`；核对根目录 PG SQL 是否还需保留 |
 | 检索存储 | ES 8.19.6 用于向量/BM25 投影；存在自定义 ES 网关与 LangChain4j ES 适配器代码 | 核对实际检索调用链、ACL 过滤位置、MySQL 复核逻辑和临时 embedding 载荷清理 |
 | 精排配置 | 默认 `rerank.enabled=true`，provider 为 `xinference`，模型 `ops-bge-reranker`；旧文档阈值示例为 0.1，当前配置为 0.15 | 用真实问题集校准阈值；确认精排服务不可用时的降级和超时表现 |
@@ -20,7 +20,7 @@
 | 任务状态 | SQL 注释列出 `RUNNING/SUCCEEDED/FAILED`；代码中还存在 `NEEDS_MANUAL`；原型包含“结果待确认/执行中” | 统一状态枚举、前端展示映射、空结果与错误码定义 |
 | 任务类型 | 迁移脚本注释写 `INSPECTION`，代码包含 `DIAGNOSIS` 与巡检两类任务 | 确认 DTO、列表筛选、前端标签和 SQL 注释一致 |
 | 证据字段 | 证据表保存结构化脱敏 JSON；前端抽屉按步骤展示证据引用 | 核对证据类型、缺失证据、部分失败、日志不可用等场景的字段结构 |
-| 取消/刷新 | 当前接口为同步等待；原型提示当前版本不支持中途停止 | 确认是否已有后台任务状态恢复能力；未实现部分在 UI 文案中明确限制 |
+| 取消/刷新 | 诊断 / 排障 / 巡检已改为后台异步：提交返回运行中快照，后台线程池编排，事件总线推送 + SSE 端点，前端轮询终态；任务表预留租约归属、取消请求标志与开始时间字段 | 待补：后台任务超时扫描与租约续期在诊断 / 排障任务侧落地；在途模型 / 工具调用的取消协同与"不可撤销"提示；多实例跨实例推送（当前总线为单实例内存实现） |
 
 ## 2b. 受控执行对接待确认（M2）
 

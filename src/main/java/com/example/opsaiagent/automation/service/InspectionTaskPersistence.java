@@ -102,6 +102,19 @@ public class InspectionTaskPersistence {
     }
 
     /**
+     * 按任务 ID 与归属租户重新加载记录，供后台执行前做身份与状态校验。
+     *
+     * @param id 任务 ID
+     * @param tenantId 归属租户 ID
+     * @return 任务记录，不存在返回空
+     */
+    @Transactional(readOnly = true, rollbackFor = Exception.class)
+    public AgentTaskEntity reload(String id, String tenantId) {
+        return tasks.selectOne(new LambdaQueryWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getId, id).eq(AgentTaskEntity::getTenantId, tenantId));
+    }
+
+    /**
      * 原子保存初始巡检、实际取证步骤和完整诊断证据，人工接管不冒充成功。
      * @param task 本轮诊断任务
      * @param baseline 实际巡检报告
