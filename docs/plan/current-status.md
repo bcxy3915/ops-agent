@@ -115,13 +115,13 @@
 
 ### 4f. 观察窗定时复检（2026-12-09 新增，M2.4）
 
-> 边界：初步对账通过后不直接落成功，先进入观察中（OBSERVING）；定时任务到点复检健康端点与观察窗内 FIRING 告警，通过落 SUCCEEDED；未通过的重新部署记录自动进入补偿，其余落 FAILED（转人工）。观察窗开关、时长、扫描周期均可配。
+> 边界：初步对账通过后不直接落成功，先进入观察中（OBSERVING）；定时任务到点复检健康端点与观察窗内 FIRING 告警，通过落 SUCCEEDED；未通过的重新部署记录自动进入补偿，其余落 FAILED（转人工）。观察窗开关、时长、扫描周期均可配。告警归并：同名服务告警计入；服务名为空的全局规则按执行记录部门快照归并到同部门服务的观察窗；服务名非空且不匹配的跨服务告警自然排除。
 
 | 能力 | 后端证据 | 前端证据 |
 |---|---|---|
 | 观察中状态与状态机迁移（VERIFYING → OBSERVING → SUCCEEDED/FAILED/COMPENSATING/UNKNOWN；OBSERVING 非终态） | `ExecutionStatus.OBSERVING`、TRANSITIONS 迁移表 | `diagnosis-format.js` OBSERVING「观察中」warning 标签 |
 | 观察窗截止时间落库（observation_due_at 列 + DTO 暴露） | `ExecutionEntity.observationDueAt`、`ExecutionDetail`、迁移 `20261209-execution-observation.sql` | 详情页观察窗截止时间展示 |
-| 复检评估器（健康端点 + 窗口内触发中告警；服务缺失 / 健康不可用 / 有 FIRING 告警判未通过；告警按服务名匹配，由登记 ID 解析） | `execution/ObservationEvaluator.java`、复用 `LocalProcessOperator.healthy`、`AlertEventMapper`、`OpsServiceMapper` | — |
+| 复检评估器（健康端点 + 窗口内触发中告警；服务缺失 / 健康不可用 / 有 FIRING 告警判未通过；告警按服务名匹配，同名服务计入；全局规则（service 为空）按执行记录部门快照归并到同部门服务观察窗，跨服务非空告警排除） | `execution/ObservationEvaluator.java`、复用 `LocalProcessOperator.healthy`、`AlertEventMapper`、`OpsServiceMapper` | — |
 | 定时扫描任务（到点记录逐条复检，单条异常隔离不影响其他记录与应用，留待下一轮扫描） | `execution/ObservationWindowTask.java`、`config/ObservationProperties.java`、`application.yml` `ops-agent.execution.observation.*` | — |
 | 入窗与终态回写（VERIFYING → OBSERVING 写截止时间；OBSERVING → SUCCEEDED/FAILED/COMPENSATING 按 ID + 租户 + 令牌条件更新） | `ExecutionStateWriter.enterObservation / finalizeObservation / claimObservationForCompensation` | — |
 | 重启兜底纳入观察中（启动扫描含 OBSERVING 遗留记录，标记 UNKNOWN） | `ExecutionRecoveryRunner`、`ExecutionStateWriter.markInterrupted` | — |
@@ -153,6 +153,17 @@
 | 取消请求标志与协同停止（在途置 cancelRequested，步骤间隙落 CANCELED） | `ExecutionStateWriter.requestCancel / finalizeCanceled`、`ExecutionRunner`、`CompensationRunner`、`ObservationWindowTask` 取消分支 | 复用既有「已取消」标签与非终态取消按钮 |
 | 状态机取消迁移（EXECUTING / VERIFYING / OBSERVING / COMPENSATING → CANCELED，CANCELED 终态） | `ExecutionStatus.TRANSITIONS` | — |
 
+### 4i. 执行详情 SSE 实时推送（2026-12-09 新增，M2.7）
+
+> 边界：进行中记录的详情刷新由 SSE 实时推送替代定时轮询。后端按执行记录在内存总线维护订阅，状态迁移与步骤落库后发信号，端点收到信号回查库组装最新快照推送，终态关流。总线为单实例内存实现，多实例间不跨实例推送；SSE 连接失败或不可用时前端降级为既有轮询兜底。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 内存事件总线（按 executionId 维护订阅信号，发布 / 终态关流） | `execution/ExecutionEventBus.java`（`Sinks.Many` 多路广播缓冲） | — |
+| 状态迁移 / 步骤落库后推送（写库成功发信号，终态发信号并关流；编排步骤 upsert 后发信号） | `ExecutionStateWriter.publish / terminate`、`ExecutionOrchestrator.recordStep` | — |
+| SSE 端点（首条当前快照 + 订阅流逐条回查库推送 ExecutionDetail，ServerSentEvent 流） | `ExecutionController.events`（`GET /{id}/events`，`text/event-stream`，`service:read` + `diagnosis:read`） | `agent-tasks.js` `subscribeExecution`（fetch + ReadableStream 解析，Bearer 头，AbortController 关流） |
+| 前端订阅与降级（收到快照更新详情，终态关流；流结束 / 卸载清理；SSE 失败降级轮询；重复订阅先关旧流） | — | `ExecutionDetail.vue` `startStreaming / stopStreaming / startPolling` |
+
 
 ### 5. RBAC、安全与横切能力
 
@@ -179,10 +190,10 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗复检、未通过自动补偿、补偿失败重试、任务租约超时与在途取消协同已落地；尚未做：后台步骤实时推送（替代定时轮询）、在途外部动作的硬中断撤销、多实例并发一致性验证。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗复检、未通过自动补偿、补偿失败重试、任务租约超时与在途取消协同、执行详情 SSE 实时推送已落地；尚未做：在途外部动作的硬中断撤销、多实例并发一致性验证。
 - 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
 - 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
-- 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
+- 持久化长工作流、任务中断后断点恢复、取消在途调用。
 - MCP 外部工具生态接入、自动巡检计划编排、容量预测与变更风险评估。
 - 生产级高可用、备份恢复、密钥轮换、多实例一致性验证；当前 Compose 仅面向本地开发。
 - 第三方 OIDC/SSO/微信登录的完整联调；表结构与登录类型仅预留扩展位。
@@ -190,6 +201,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（M2.7 SSE 实时推送与告警部门归并）：后端全量回归 1324 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。内存事件总线、状态迁移 / 步骤落库信号推送、SSE 端点首快照 + 订阅流回查库、评估器同名服务与全局规则按部门归并由后端单测覆盖；订阅解析（多条快照、非 2xx 报错）由前端单测覆盖。总线为单实例内存实现，多实例跨实例推送与完整 SSE 端到端联通本轮未验证；前端轮询作为 SSE 失败降级保留。
 - 2026-12-09（M2.6 租约超时与取消归属）：后端全量回归 1324 用例，Failures 0 / Errors 0 / Skipped 0；前端复用既有取消态展示，`npm test` 9 文件 81 用例基线保持。抢占租约与实例归属、租约超时扫描兜底、启动兜底归属判定、取消请求协同停止与状态机取消迁移由后端单测覆盖。真实多实例并发与在途外部动作硬中断本轮未验证（单实例环境、适配器内部动作不可强撤销）。
 - 2026-12-09（M2.5 补偿自动触发与重试）：后端全量回归 1313 用例，Failures 0 / Errors 0 / Skipped 0；前端复用既有补偿中展示，`npm test` 9 文件 81 用例基线保持、`npm run build` 通过。观察窗未通过的重新部署自动进补偿、补偿失败固定间隔重试（默认 3 次尝试）达上限落失败、重试步骤幂等更新、任务提交拒绝兜底由后端单测覆盖。完整补偿真实闭环本轮未跑（探针 jar 制品缺失、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
 - 2026-12-09（M2.4 观察窗定时复检）：后端全量回归 1311 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。入窗 / 终态条件回写、评估器三分支（健康且无告警通过 / 健康不可用 / 有 FIRING 告警 / 目标缺失）、定时任务到点通过 / 未通过 / 单条异常隔离、状态机迁移合法性由后端单测覆盖。完整观察窗真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），健康复检复用已验收的本机健康端点链路。

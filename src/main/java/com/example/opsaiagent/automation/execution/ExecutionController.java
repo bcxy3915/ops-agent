@@ -7,6 +7,8 @@ import com.example.opsaiagent.common.api.ApiResponse;
 import com.example.opsaiagent.ratelimit.annotation.RateLimit;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -27,6 +30,7 @@ public class ExecutionController {
 
     private final ExecutionService service;
     private final ArtifactStore artifacts;
+    private final ExecutionEventBus eventBus;
 
     /**
      * 查询单条执行详情。
@@ -38,6 +42,22 @@ public class ExecutionController {
     @GetMapping("/{id}")
     public ApiResponse<ExecutionDetail> detail(@PathVariable String id) {
         return ApiResponse.success(service.detail(id));
+    }
+
+    /**
+     * 订阅执行详情变更（SSE）：首条推送当前快照，之后状态迁移 / 步骤落库时推送最新详情；终态后关闭流。
+     * 可见性校验与详情接口一致；总线为单实例内存实现，多实例下跨实例推送不保证，前端轮询兜底。
+     *
+     * @param id 执行记录 ID
+     * @return 详情事件流
+     */
+    @Operation(summary = "订阅执行详情变更（SSE）")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:read')")
+    @GetMapping(value = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE + "; charset=utf-8")
+    public Flux<ServerSentEvent<ExecutionDetail>> events(@PathVariable String id) {
+        ExecutionDetail snapshot = service.detail(id);
+        return Flux.concat(Flux.just(snapshot), eventBus.subscribe(id).map(signal -> service.detail(id)))
+                .map(detail -> ServerSentEvent.<ExecutionDetail>builder(detail).build());
     }
 
     /**

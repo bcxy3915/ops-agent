@@ -27,6 +27,7 @@ public class ExecutionOrchestrator {
     private final ExecutionStepMapper steps;
     private final ObjectMapper mapper;
     private final List<ChangeAdapter> adapters;
+    private final ExecutionEventBus eventBus;
 
     /** 动作类型 → 适配器。 */
     private Map<String, ChangeAdapter> adapterMap() {
@@ -140,6 +141,7 @@ public class ExecutionOrchestrator {
             step.setCompletedAt(now);
             step.setPayload(writeJson(result.checks()));
             requireOne(steps.insert(step));
+            eventBus.publish(execution.getId());
             return;
         }
         existing.setAgent(agent);
@@ -150,6 +152,7 @@ public class ExecutionOrchestrator {
         existing.setCompletedAt(now);
         existing.setPayload(writeJson(result.checks()));
         requireOne(steps.updateById(existing));
+        eventBus.publish(execution.getId());
     }
 
     private String writeJson(Object payload) {

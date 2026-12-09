@@ -34,6 +34,7 @@ public class ExecutionStateWriter {
     private final ExecutionMapper executions;
     private final LeaseProperties leaseProperties;
     private final InstanceIdentity instanceIdentity;
+    private final ExecutionEventBus eventBus;
 
     /**
      * 计算租约到期时刻：当前时间 + 租约有效期。
@@ -64,6 +65,7 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getLeaseExpireAt, leaseExpireAt())
                 .set(ExecutionEntity::getCancelRequested, false));
         requireOne(rows);
+        publish(execution.getId());
     }
 
     /**
@@ -76,7 +78,7 @@ public class ExecutionStateWriter {
      */
     @Transactional(rollbackFor = Exception.class)
     public int rollbackToApproved(String id, String tenantId, String token) {
-        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                 .eq(ExecutionEntity::getId, id)
                 .eq(ExecutionEntity::getTenantId, tenantId)
                 .eq(ExecutionEntity::getExecutionToken, token)
@@ -84,6 +86,10 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getStatus, ExecutionStatus.APPROVED)
                 .set(ExecutionEntity::getExecutedBy, null)
                 .set(ExecutionEntity::getStartedAt, null));
+        if (rows == 1) {
+            publish(id);
+        }
+        return rows;
     }
 
     /**
@@ -112,6 +118,8 @@ public class ExecutionStateWriter {
         if (rows != 1) {
             // 记录已被并发取消 / 迁移到终态：不覆盖既有结论。
             log.warn("执行记录 {} 终态回写跳过，影响行数 {}", id, rows);
+        } else {
+            terminate(id);
         }
     }
 
@@ -137,6 +145,8 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getObservationNote, message));
         if (rows != 1) {
             log.warn("执行记录 {} 失败兜底跳过，影响行数 {}", id, rows);
+        } else {
+            terminate(id);
         }
     }
 
@@ -162,6 +172,8 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getObservationNote, observation));
         if (rows != 1) {
             log.warn("观察窗入窗记录 {} 跳过，影响行数 {}", id, rows);
+        } else {
+            publish(id);
         }
     }
 
@@ -190,6 +202,8 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getObservationNote, observation));
         if (rows != 1) {
             log.warn("观察窗终态记录 {} 回写跳过，影响行数 {}", id, rows);
+        } else {
+            terminate(id);
         }
     }
 
@@ -214,6 +228,7 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getCancelRequested, false)
                 .set(ExecutionEntity::getCompensateAttempts, 0));
         requireOne(rows);
+        publish(execution.getId());
     }
 
     /**
@@ -237,6 +252,7 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getCancelRequested, false)
                 .set(ExecutionEntity::getCompensateAttempts, 0));
         requireOne(rows);
+        publish(execution.getId());
     }
 
     /**
@@ -263,6 +279,7 @@ public class ExecutionStateWriter {
             log.warn("补偿尝试计数记录 {} 回写跳过，影响行数 {}", id, rows);
             return currentAttempts;
         }
+        publish(id);
         return next;
     }
 
@@ -296,11 +313,15 @@ public class ExecutionStateWriter {
      */
     @Transactional(rollbackFor = Exception.class)
     public int requestCancel(String id, String tenantId) {
-        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                 .eq(ExecutionEntity::getId, id)
                 .eq(ExecutionEntity::getTenantId, tenantId)
                 .notIn(ExecutionEntity::getStatus, ExecutionStatus.isTerminalList())
                 .set(ExecutionEntity::getCancelRequested, true));
+        if (rows == 1) {
+            publish(id);
+        }
+        return rows;
     }
 
     /**
@@ -324,6 +345,8 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getObservationNote, note == null || note.isBlank() ? CANCELED_NOTE : note));
         if (rows != 1) {
             log.warn("取消终态记录 {} 回写跳过，影响行数 {}", id, rows);
+        } else {
+            terminate(id);
         }
     }
 
@@ -337,7 +360,7 @@ public class ExecutionStateWriter {
      */
     @Transactional(rollbackFor = Exception.class)
     public int rollbackCompensationToFailed(String id, String tenantId, String token) {
-        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
                 .eq(ExecutionEntity::getId, id)
                 .eq(ExecutionEntity::getTenantId, tenantId)
                 .eq(ExecutionEntity::getExecutionToken, token)
@@ -345,6 +368,10 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getStatus, ExecutionStatus.FAILED)
                 .set(ExecutionEntity::getExecutedBy, null)
                 .set(ExecutionEntity::getStartedAt, null));
+        if (rows == 1) {
+            publish(id);
+        }
+        return rows;
     }
 
     /**
@@ -373,6 +400,8 @@ public class ExecutionStateWriter {
         if (rows != 1) {
             // 记录已被并发迁移到终态：不覆盖既有结论。
             log.warn("补偿记录 {} 终态回写跳过，影响行数 {}", id, rows);
+        } else {
+            terminate(id);
         }
     }
 
@@ -395,10 +424,22 @@ public class ExecutionStateWriter {
                     .set(ExecutionEntity::getErrorCode, "EXECUTION_INTERRUPTED")
                     .set(ExecutionEntity::getCompletedAt, now)
                     .set(ExecutionEntity::getObservationNote, INTERRUPTED_NOTE));
+            terminate(execution.getId());
         }
     }
 
     private void requireOne(int rows) {
         if (rows != 1) throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID);
+    }
+
+    /** 发布变更信号，通知订阅者刷新详情快照。 */
+    private void publish(String executionId) {
+        eventBus.publish(executionId);
+    }
+
+    /** 终态回写后发布信号并关闭订阅流。 */
+    private void terminate(String executionId) {
+        eventBus.publish(executionId);
+        eventBus.complete(executionId);
     }
 }

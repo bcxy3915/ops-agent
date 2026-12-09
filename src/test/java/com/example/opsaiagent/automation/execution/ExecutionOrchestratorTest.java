@@ -19,10 +19,11 @@ import static org.mockito.Mockito.when;
 class ExecutionOrchestratorTest {
 
     private final ExecutionStepMapper steps = mock(ExecutionStepMapper.class);
+    private final ExecutionEventBus eventBus = mock(ExecutionEventBus.class);
     private final ChangeAdapter rollbackAdapter = Mockito.spy(new StubAdapter("ROLLBACK"));
     private final ChangeAdapter redeployAdapter = Mockito.spy(new StubAdapter("REDEPLOY"));
     private final ExecutionOrchestrator orchestrator = new ExecutionOrchestrator(steps, new ObjectMapper(),
-            List.of(rollbackAdapter, redeployAdapter));
+            List.of(rollbackAdapter, redeployAdapter), eventBus);
 
     private ExecutionEntity execution(String actionType) {
         var e = new ExecutionEntity();

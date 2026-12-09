@@ -1,6 +1,5 @@
 package com.example.opsaiagent.controller;
 
-import com.example.opsaiagent.chat.controller.ChatController;
 import com.example.opsaiagent.common.api.ApiResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -8,6 +7,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 
 import java.lang.reflect.Method;
 
@@ -35,9 +35,10 @@ class ApiResponseContractTest {
                 if (!AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)) {
                     continue;
                 }
-                if (controller == ChatController.class && method.getName().equals("askStream")) {
+                if (Flux.class.equals(method.getReturnType())) {
                     assertThat(method.getGenericReturnType().getTypeName())
-                            .isEqualTo("reactor.core.publisher.Flux<org.springframework.http.codec.ServerSentEvent<java.lang.String>>");
+                            .as("SSE 端点 %s.%s 必须返回 ServerSentEvent 流", controller.getSimpleName(), method.getName())
+                            .matches("reactor\\.core\\.publisher\\.Flux<org\\.springframework\\.http\\.codec\\.ServerSentEvent<.+>>");
                     continue;
                 }
                 assertThat(method.getReturnType())
