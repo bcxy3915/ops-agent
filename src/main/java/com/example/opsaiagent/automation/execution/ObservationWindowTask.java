@@ -55,6 +55,11 @@ public class ObservationWindowTask {
         log.info("[观察窗] 到点复检 {} 条记录", due.size());
         for (ExecutionEntity execution : due) {
             try {
+                if (Boolean.TRUE.equals(execution.getCancelRequested())) {
+                    stateWriter.finalizeCanceled(execution.getId(), execution.getTenantId(),
+                            execution.getExecutionToken(), null);
+                    continue;
+                }
                 ObservationEvaluator.ObservationVerdict verdict = evaluator.evaluate(execution);
                 if (verdict.succeeded()) {
                     stateWriter.finalizeObservation(execution.getId(), execution.getTenantId(),

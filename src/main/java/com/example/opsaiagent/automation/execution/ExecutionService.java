@@ -226,9 +226,10 @@ public class ExecutionService {
     }
 
     /**
-     * 取消尚未进入部署的执行记录。
+     * 取消尚未进入外部动作的执行记录；在途记录置取消请求，由后台任务在步骤间隙协同停止。
+     *
      * @param executionId 执行记录 ID
-     * @param comment 取消意见，可选
+     * @param comment     取消意见，可选
      * @return 更新后的执行详情
      */
     @Transactional(rollbackFor = Exception.class)
@@ -237,13 +238,25 @@ public class ExecutionService {
         if (ExecutionStatus.isTerminal(execution.getStatus())) {
             throw new BusinessException(ErrorCode.EXECUTION_STATE_INVALID, "终态记录不能取消");
         }
-        requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
-                .eq(ExecutionEntity::getId, execution.getId())
-                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
-                .notIn(ExecutionEntity::getStatus, ExecutionStatus.isTerminalList())
-                .set(ExecutionEntity::getStatus, ExecutionStatus.CANCELED)
-                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))));
+        if (isBeforeDispatch(execution.getStatus())) {
+            requireOne(executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                    .eq(ExecutionEntity::getId, execution.getId())
+                    .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                    .notIn(ExecutionEntity::getStatus, ExecutionStatus.isTerminalList())
+                    .set(ExecutionEntity::getStatus, ExecutionStatus.CANCELED)
+                    .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))));
+            return detail(executionId);
+        }
+        // 在途：不直接落终态，置取消请求；后台任务步骤间隙识别后落 CANCELED，已发出的外部动作不保证撤销。
+        requireOne(stateWriter.requestCancel(execution.getId(), execution.getTenantId()));
         return detail(executionId);
+    }
+
+    /** 是否已派发后台任务之前（可直接取消，无在途动作可中断）。 */
+    private boolean isBeforeDispatch(String status) {
+        return ExecutionStatus.PENDING_DRYRUN.equals(status)
+                || ExecutionStatus.DRY_RUN_READY.equals(status)
+                || ExecutionStatus.APPROVED.equals(status);
     }
 
     /**

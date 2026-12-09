@@ -1,6 +1,8 @@
 package com.example.opsaiagent.automation.execution;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.example.opsaiagent.automation.execution.config.LeaseProperties;
+import com.example.opsaiagent.common.config.InstanceIdentity;
 import com.example.opsaiagent.common.error.ErrorCode;
 import com.example.opsaiagent.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.Duration;
 import java.util.Collection;
 
 /**
@@ -26,11 +29,23 @@ public class ExecutionStateWriter {
     private static final String VERIFY_NOTE = "结论基于本机适配器对账：健康端点 + 运行文件 SHA-256 比对。";
     private static final String COMPENSATION_NOTE = "补偿已将现场回退到变更前最近快照，并通过健康对账。";
     private static final String INTERRUPTED_NOTE = "应用重启时记录仍处于执行 / 验证 / 补偿中，结果未知，请人工接管核对目标实例状态。";
+    private static final String CANCELED_NOTE = "人工取消请求已在步骤间隙协同停止；若外部动作已发出，目标实例状态需人工核对。";
 
     private final ExecutionMapper executions;
+    private final LeaseProperties leaseProperties;
+    private final InstanceIdentity instanceIdentity;
 
     /**
-     * 抢占执行权：APPROVED → EXECUTING，写入执行人与开始时间。
+     * 计算租约到期时刻：当前时间 + 租约有效期。
+     *
+     * @return 租约到期时刻，UTC
+     */
+    private LocalDateTime leaseExpireAt() {
+        return LocalDateTime.now(ZoneOffset.UTC).plus(Duration.ofMillis(leaseProperties.getTimeoutMs()));
+    }
+
+    /**
+     * 抢占执行权：APPROVED → EXECUTING，写入执行人、开始时间、实例归属与租约到期时刻。
      *
      * @param execution 待执行记录
      * @param username  当前登录用户
@@ -44,7 +59,10 @@ public class ExecutionStateWriter {
                 .eq(ExecutionEntity::getStatus, ExecutionStatus.APPROVED)
                 .set(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING)
                 .set(ExecutionEntity::getExecutedBy, username)
-                .set(ExecutionEntity::getStartedAt, now));
+                .set(ExecutionEntity::getStartedAt, now)
+                .set(ExecutionEntity::getOwnerInstance, instanceIdentity.id())
+                .set(ExecutionEntity::getLeaseExpireAt, leaseExpireAt())
+                .set(ExecutionEntity::getCancelRequested, false));
         requireOne(rows);
     }
 
@@ -191,6 +209,9 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
                 .set(ExecutionEntity::getExecutedBy, username)
                 .set(ExecutionEntity::getStartedAt, now)
+                .set(ExecutionEntity::getOwnerInstance, instanceIdentity.id())
+                .set(ExecutionEntity::getLeaseExpireAt, leaseExpireAt())
+                .set(ExecutionEntity::getCancelRequested, false)
                 .set(ExecutionEntity::getCompensateAttempts, 0));
         requireOne(rows);
     }
@@ -211,6 +232,9 @@ public class ExecutionStateWriter {
                 .set(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
                 .set(ExecutionEntity::getExecutedBy, username)
                 .set(ExecutionEntity::getStartedAt, now)
+                .set(ExecutionEntity::getOwnerInstance, instanceIdentity.id())
+                .set(ExecutionEntity::getLeaseExpireAt, leaseExpireAt())
+                .set(ExecutionEntity::getCancelRequested, false)
                 .set(ExecutionEntity::getCompensateAttempts, 0));
         requireOne(rows);
     }
@@ -240,6 +264,67 @@ public class ExecutionStateWriter {
             return currentAttempts;
         }
         return next;
+    }
+
+    /**
+     * 续期租约：仅当记录仍在在途状态且归属当前实例时刷新到期时刻，避免其他实例抢占的记录被续期。
+     *
+     * @param id       执行记录 ID
+     * @param tenantId 租户 ID
+     * @param token    执行令牌
+     * @return 影响行数；0 表示记录已离开在途或归属其他实例
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int renewLease(String id, String tenantId, String token) {
+        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getOwnerInstance, instanceIdentity.id())
+                .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING,
+                        ExecutionStatus.VERIFYING, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getLeaseExpireAt, leaseExpireAt()));
+    }
+
+    /**
+     * 置人工取消请求标志：非终态记录标记 cancelRequested，后台任务在步骤间隙协同停止。
+     * 不直接落取消终态，是否撤销已发出的外部动作由后台任务与适配器边界决定。
+     *
+     * @param id       执行记录 ID
+     * @param tenantId 租户 ID
+     * @return 影响行数；0 表示记录已终态或不可取消
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int requestCancel(String id, String tenantId) {
+        return executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .notIn(ExecutionEntity::getStatus, ExecutionStatus.isTerminalList())
+                .set(ExecutionEntity::getCancelRequested, true));
+    }
+
+    /**
+     * 后台任务协同停止后落取消终态：在途状态 → CANCELED，记录完成时间与取消说明。
+     *
+     * @param id       执行记录 ID
+     * @param tenantId 租户 ID
+     * @param token    执行令牌
+     * @param note     取消说明，为空用默认说明
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeCanceled(String id, String tenantId, String token, String note) {
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .in(ExecutionEntity::getStatus, ExecutionStatus.EXECUTING,
+                        ExecutionStatus.VERIFYING, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.CANCELED)
+                .set(ExecutionEntity::getCompletedAt, LocalDateTime.now(ZoneOffset.UTC))
+                .set(ExecutionEntity::getObservationNote, note == null || note.isBlank() ? CANCELED_NOTE : note));
+        if (rows != 1) {
+            log.warn("取消终态记录 {} 回写跳过，影响行数 {}", id, rows);
+        }
     }
 
     /**

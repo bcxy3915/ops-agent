@@ -99,6 +99,11 @@ ops-agent:
     compensation:
       max-attempts: 3
       retry-interval-ms: 5000
+    # 在途任务租约：后台编排续期租约，过期仍在途视为丢失兜底转人工；未过期归属持有实例
+    lease:
+      enabled: true
+      timeout-ms: 600000
+      renew-interval-ms: 30000
   chat:
     turn:
       # 租约必须大于整轮超时；实例崩溃后到期可由新请求接管

@@ -111,4 +111,21 @@ class ExecutionRunnerTest {
         Mockito.verify(orchestrator, never()).executeAndVerify(any());
         Mockito.verify(stateWriter, never()).enterObservation(any(), any(), any(), any(), any());
     }
+
+    /**
+     * 已收到取消请求的执行任务在动作前协同停止，落取消终态，不发部署动作。
+     * 无入参。
+     */
+    @Test
+    void runStopsOnCancelRequest() {
+        var e = execution(ExecutionStatus.EXECUTING);
+        e.setCancelRequested(true);
+        when(executions.selectById("exec-1")).thenReturn(e);
+
+        runner.run("exec-1", "t1", "token-1");
+
+        Mockito.verify(orchestrator, never()).executeAndVerify(any());
+        Mockito.verify(stateWriter).finalizeCanceled(eq("exec-1"), eq("t1"), eq("token-1"), any());
+        Mockito.verify(stateWriter, never()).enterObservation(any(), any(), any(), any(), any());
+    }
 }

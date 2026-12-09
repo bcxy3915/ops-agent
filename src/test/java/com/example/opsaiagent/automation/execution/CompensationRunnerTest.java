@@ -135,4 +135,22 @@ class CompensationRunnerTest {
         Mockito.verify(stateWriter, never()).finalizeCompensation(any(), any(), any(),
                 org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
     }
+
+    /**
+     * 已收到取消请求的补偿任务在动作前协同停止，落取消终态，不再重试。
+     * 无入参。
+     */
+    @Test
+    void runStopsOnCancelRequest() {
+        var e = execution();
+        e.setCancelRequested(true);
+        when(executions.selectById("exec-1")).thenReturn(e);
+
+        runner.run("exec-1", "t1", "token-1");
+
+        Mockito.verify(orchestrator, never()).compensate(any());
+        Mockito.verify(stateWriter).finalizeCanceled(eq("exec-1"), eq("t1"), eq("token-1"), any());
+        Mockito.verify(stateWriter, never()).finalizeCompensation(any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+    }
 }

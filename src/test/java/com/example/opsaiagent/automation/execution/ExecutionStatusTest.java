@@ -38,4 +38,18 @@ class ExecutionStatusTest {
     void verifyingCannotSucceedDirectly() {
         assertThat(ExecutionStatus.canTransition(ExecutionStatus.VERIFYING, ExecutionStatus.SUCCEEDED)).isFalse();
     }
+
+    /**
+     * 在途状态可被协同取消落取消终态，取消为终态不可再推进。
+     * 无入参。
+     */
+    @Test
+    void inFlightCanTransitionToCanceled() {
+        assertThat(ExecutionStatus.canTransition(ExecutionStatus.EXECUTING, ExecutionStatus.CANCELED)).isTrue();
+        assertThat(ExecutionStatus.canTransition(ExecutionStatus.VERIFYING, ExecutionStatus.CANCELED)).isTrue();
+        assertThat(ExecutionStatus.canTransition(ExecutionStatus.OBSERVING, ExecutionStatus.CANCELED)).isTrue();
+        assertThat(ExecutionStatus.canTransition(ExecutionStatus.COMPENSATING, ExecutionStatus.CANCELED)).isTrue();
+        assertThat(ExecutionStatus.isTerminal(ExecutionStatus.CANCELED)).isTrue();
+        assertThat(ExecutionStatus.canTransition(ExecutionStatus.CANCELED, ExecutionStatus.FAILED)).isFalse();
+    }
 }

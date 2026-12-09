@@ -52,6 +52,14 @@ public class ExecutionRunner {
             return;
         }
 
+        stateWriter.renewLease(executionId, tenantId, token);
+
+        if (Boolean.TRUE.equals(execution.getCancelRequested())) {
+            log.info("后台执行：记录 {} 已收到取消请求，在动作前协同停止", executionId);
+            stateWriter.finalizeCanceled(executionId, tenantId, token, null);
+            return;
+        }
+
         try {
             ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.executeAndVerify(execution);
             if (outcome.succeeded()) {

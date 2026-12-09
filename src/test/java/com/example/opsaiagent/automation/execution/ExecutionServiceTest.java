@@ -396,6 +396,39 @@ class ExecutionServiceTest {
     }
 
     /**
+     * 派发前的记录可直接取消落取消终态，不置后台取消请求。
+     * 无入参。
+     */
+    @Test
+    void cancelBeforeDispatchDirectlyMarkedCanceled() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.APPROVED, "ROLLBACK"));
+        when(executions.update(any(), any())).thenReturn(1);
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        service.cancel("exec-1", "放弃");
+
+        Mockito.verify(executions).update(any(), any());
+        Mockito.verify(stateWriter, Mockito.never()).requestCancel(any(), any());
+    }
+
+    /**
+     * 在途记录取消只置取消请求，后台步骤间隙协同停止，接口不直接落取消终态。
+     * 无入参。
+     */
+    @Test
+    void cancelInFlightRecordsCancelRequest() {
+        when(executions.selectOne(any())).thenReturn(execution(ExecutionStatus.EXECUTING, "ROLLBACK"));
+        when(stateWriter.requestCancel(any(), any())).thenReturn(1);
+        when(steps.selectList(any())).thenReturn(List.of());
+
+        var detail = service.cancel("exec-1", "放弃");
+
+        assertThat(detail.status()).isEqualTo(ExecutionStatus.EXECUTING);
+        Mockito.verify(stateWriter).requestCancel("exec-1", "t1");
+        Mockito.verify(executions, Mockito.never()).update(any(), any());
+    }
+
+    /**
      * 终态记录不能取消。
      * 无入参。
      */

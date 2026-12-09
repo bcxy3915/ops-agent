@@ -52,8 +52,23 @@ public class CompensationRunner {
         int attempts = execution.getCompensateAttempts() == null ? 0 : execution.getCompensateAttempts();
 
         while (attempts < maxAttempts) {
+            ExecutionEntity current = executions.selectById(executionId);
+            if (current == null || !token.equals(current.getExecutionToken())) {
+                log.warn("补偿后台任务：记录 {} 令牌已变更或不存在，停止", executionId);
+                return;
+            }
+            if (!ExecutionStatus.COMPENSATING.equals(current.getStatus())) {
+                log.warn("补偿后台任务：记录 {} 状态为 {}，非补偿中，停止", executionId, current.getStatus());
+                return;
+            }
+            stateWriter.renewLease(executionId, tenantId, token);
+            if (Boolean.TRUE.equals(current.getCancelRequested())) {
+                log.info("补偿后台任务：记录 {} 已收到取消请求，协同停止", executionId);
+                stateWriter.finalizeCanceled(executionId, tenantId, token, null);
+                return;
+            }
             try {
-                ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.compensate(execution);
+                ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.compensate(current);
                 if (outcome.succeeded()) {
                     stateWriter.finalizeCompensation(executionId, tenantId, token, true,
                             null, outcome.message());

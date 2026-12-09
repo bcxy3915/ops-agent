@@ -117,4 +117,22 @@ class ObservationWindowTaskTest {
                 org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
         Mockito.verify(stateWriter, never()).claimObservationForCompensation(any(), any());
     }
+
+    /**
+     * 已收到取消请求的观察中记录落取消终态，不再复检健康与告警。
+     * 无入参。
+     */
+    @Test
+    void finalizesCanceledOnCancelRequest() {
+        var e = execution("REDEPLOY");
+        e.setCancelRequested(true);
+        when(executionMapper.selectList(any())).thenReturn(List.of(e));
+
+        assertThatCode(() -> task.finalizeObservationWindows()).doesNotThrowAnyException();
+
+        Mockito.verify(evaluator, never()).evaluate(any());
+        Mockito.verify(stateWriter).finalizeCanceled(eq("exec-1"), eq("t1"), eq("token-1"), any());
+        Mockito.verify(stateWriter, never()).finalizeObservation(any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
+    }
 }

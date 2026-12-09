@@ -141,6 +141,18 @@
 | 自动补偿任务提交拒绝兜底（线程池拒绝时退回 FAILED 终态转人工） | `ObservationWindowTask` RejectedExecutionException 分支、`rollbackCompensationToFailed` | — |
 | 补偿中状态展示与轮询（COMPENSATING 纳入进行中，定时拉取终态，按钮禁用「补偿中…」） | — | `ExecutionDetail.vue` `ACTIVE` 常量、补偿中禁用按钮 |
 
+### 4h. 租约超时、取消协同与多实例归属（2026-12-09 新增，M2.6）
+
+> 边界：后台执行 / 补偿任务抢占时写实例归属与租约到期时刻，编排步骤间隙续期；租约过期仍停留在在途状态视为任务丢失，标记 UNKNOWN 转人工。取消分两层：派发前直接落 CANCELED；在途记录置取消请求标志，后台在步骤间隙协同停止，不保证撤销已发出的外部动作。多实例下未过期租约归属持有实例，其他实例不误标。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 任务租约与实例归属（抢占写 ownerInstance / leaseExpireAt，步骤间隙续期） | `ExecutionStateWriter.claimForExecution / claimForCompensation / claimObservationForCompensation / renewLease`、`config/LeaseProperties.java`、`common/config/InstanceIdentity.java` | — |
+| 租约超时扫描（过期在途记录标 UNKNOWN；未过期归属记录跳过） | `ExecutionTimeoutTask.reclaimExpiredLeases` | — |
+| 启动兜底归属判定（仅兜底过期 / 无租约记录，未过期留给持有实例） | `ExecutionRecoveryRunner` 租约过滤 | — |
+| 取消请求标志与协同停止（在途置 cancelRequested，步骤间隙落 CANCELED） | `ExecutionStateWriter.requestCancel / finalizeCanceled`、`ExecutionRunner`、`CompensationRunner`、`ObservationWindowTask` 取消分支 | 复用既有「已取消」标签与非终态取消按钮 |
+| 状态机取消迁移（EXECUTING / VERIFYING / OBSERVING / COMPENSATING → CANCELED，CANCELED 终态） | `ExecutionStatus.TRANSITIONS` | — |
+
 
 ### 5. RBAC、安全与横切能力
 
@@ -167,7 +179,7 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗定时复检与未通过自动补偿已落地：复检健康端点 + 窗口内触发中告警，未通过的重新部署自动进补偿，补偿失败按固定间隔重试达上限转人工；任务租约与执行超时、在途调用取消语义仍未做。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗复检、未通过自动补偿、补偿失败重试、任务租约超时与在途取消协同已落地；尚未做：后台步骤实时推送（替代定时轮询）、在途外部动作的硬中断撤销、多实例并发一致性验证。
 - 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
 - 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
@@ -178,6 +190,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（M2.6 租约超时与取消归属）：后端全量回归 1324 用例，Failures 0 / Errors 0 / Skipped 0；前端复用既有取消态展示，`npm test` 9 文件 81 用例基线保持。抢占租约与实例归属、租约超时扫描兜底、启动兜底归属判定、取消请求协同停止与状态机取消迁移由后端单测覆盖。真实多实例并发与在途外部动作硬中断本轮未验证（单实例环境、适配器内部动作不可强撤销）。
 - 2026-12-09（M2.5 补偿自动触发与重试）：后端全量回归 1313 用例，Failures 0 / Errors 0 / Skipped 0；前端复用既有补偿中展示，`npm test` 9 文件 81 用例基线保持、`npm run build` 通过。观察窗未通过的重新部署自动进补偿、补偿失败固定间隔重试（默认 3 次尝试）达上限落失败、重试步骤幂等更新、任务提交拒绝兜底由后端单测覆盖。完整补偿真实闭环本轮未跑（探针 jar 制品缺失、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
 - 2026-12-09（M2.4 观察窗定时复检）：后端全量回归 1311 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。入窗 / 终态条件回写、评估器三分支（健康且无告警通过 / 健康不可用 / 有 FIRING 告警 / 目标缺失）、定时任务到点通过 / 未通过 / 单条异常隔离、状态机迁移合法性由后端单测覆盖。完整观察窗真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），健康复检复用已验收的本机健康端点链路。
 - 2026-12-08（M2.3 补偿链路真实化）：后端全量回归 1299 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。补偿准入（非失败拒绝、回退类失败不可补偿）、抢占派发、补偿编排两步、终态回写与异常兜底由后端单测覆盖；完整 COMPENSATED 真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
