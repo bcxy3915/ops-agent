@@ -289,7 +289,7 @@ VALUES
     ('svc-todo',    'todo-service',    'http://todo-service:8080',    '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"ops","language":"java"}', 'UP',       NOW(), NOW(), NOW(), 't-xinghai', 2),
     ('svc-order',   'order-service',   'http://order-service:8080',   '/actuator/health', '/actuator/metrics', '李娜', 'prod', '{"team":"ops","language":"java"}', 'UP',       NOW(), NOW(), NOW(), 't-xinghai', 4),
     ('svc-payment', 'payment-gateway', 'http://payment-gateway:8080', '/actuator/health', '/actuator/metrics', '王强', 'prod', '{"team":"pay","language":"go"}',   'DOWN',     NOW(), NOW(), NOW(), 't-xinghai', 4),
-    ('svc-order-db','order-db',        'http://order-db:8080',        '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"dba","language":"sql"}',  'DEGRADED', NOW(), NOW(), NOW(), 't-xinghai', 2)
+    ('svc-order-db','order-db',        'http://order-db:8080',        '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"dba","language":"sql"}',  'DOWN',     NOW(), NOW(), NOW(), 't-xinghai', 2)
 ON DUPLICATE KEY UPDATE `id` = `ops_service`.`id`;
 
 COMMIT;

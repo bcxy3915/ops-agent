@@ -1,6 +1,7 @@
 package com.example.opsaiagent.automation.troubleshoot;
 
 import com.example.opsaiagent.agent.core.AgentContext;
+import com.example.opsaiagent.agent.core.ObservationStatus;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.automation.service.PriorEvidence;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
@@ -103,7 +104,8 @@ public class TroubleshootOrchestrator {
         long deadline = clock.getAsLong() + Math.clamp(timeoutSeconds, 10, 600) * 1_000_000_000L;
         List<TroubleshootReport.Evidence> evidence = new ArrayList<>();
         evidence.add(new TroubleshootReport.Evidence("e0", "INSPECTION_REPORT", "ORCHESTRATOR",
-                baseline.completedAt(), mapper.valueToTree(baseline)));
+                baseline.completedAt(), mapper.valueToTree(baseline),
+                ObservationStatus.AVAILABLE.name(), null, baseline.status()));
         if ("HEALTHY".equals(baseline.status())) {
             return completed("NO_ANOMALY", null, "UNKNOWN",
                     "基线巡检未发现规则异常，未触发多路取证", "HIGH", List.of("e0"), "NONE", null,

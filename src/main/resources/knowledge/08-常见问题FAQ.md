@@ -11,7 +11,7 @@
 **A**：通过前端「服务管理」页或调用 `POST /api/services` 注册。必填：name、baseUrl；建议填写 healthPath（默认 `/actuator/health`）、metricsPath（默认 `/actuator/metrics`）、owner（负责人）。注册后系统会进行健康检查并采集指标，状态变为 UP 即成功。
 
 ### Q2. 如何查看服务的健康状态？
-**A**：前端「服务管理」页可查看所有服务状态（UNKNOWN/UP/DOWN/DEGRADED）。也可以直接问对话：「查看 todo-service 的状态」。原始端点：`GET http://localhost:8081/actuator/health`。
+**A**：前端「服务管理」页可查看所有服务状态（UP / DOWN / UNREACHABLE / UNKNOWN）。也可以直接问对话：「查看 todo-service 的状态」。原始端点：`GET http://localhost:8081/actuator/health`。
 
 ### Q3. 如何查看监控指标？
 **A**：前端「指标监控」页选择服务和指标，查看历史曲线。也可以问对话：「查看 todo-service 的 CPU 使用率」。系统支持 jvm.*、system.*、http.server.requests、hikaricp.* 等指标，详见《03-指标字典.md》。

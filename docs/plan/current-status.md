@@ -184,6 +184,16 @@
 | 排障任务超时扫描与启动兜底（租约过期 / 无租约的执行中任务标 UNKNOWN 转人工；未过期留给持有实例，单条异常隔离；启动回收遗留记录） | `automation/service/AgentTaskTimeoutTask.java`、`AgentTaskRecoveryRunner.java`、`InspectionTaskPersistence.markInterrupted` | — |
 | 在途取消协同（置取消请求标志，后台步骤间隙复查落 CANCELED；已发出的模型 / 工具调用不保证撤销；终态不可取消） | `InspectionTaskPersistence.requestCancel / finalizeCanceled`、`AgentTaskBackgroundRunner` 取消复查分支、`AgentTaskController.cancel`（`POST /{taskId}/cancel`，`service:read` + `diagnosis:trigger`） | `agent-tasks.js` `cancelAgentTask` 封装 |
 
+### 4k. 统一工具观察结构（2026-12-09 新增，P1.1）
+
+> 边界：每条只读取证证据在统一载体上表达采集观察状态、来源、观测时间、错误码、脱敏正文、部分失败标记。采集观察状态归一为四态 AVAILABLE/PARTIAL/UNAVAILABLE/UNKNOWN；各域健康结论沿用既有枚举（探针/巡检 HEALTHY/ABNORMAL/INSUFFICIENT_EVIDENCE，服务检查 UP/DOWN/UNREACHABLE/UNKNOWN），载体层原样透传、不跨域归一。服务健康检查由 UP/DOWN 二分细分出 UNREACHABLE（连接不可达/超时）与 UNKNOWN（响应无法识别）。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 观察状态枚举与归一分类器（外层 status 归一；下钻 previous/current 窗口按最弱聚合；UNKNOWN 视为信息缺失不拉低；健康结论透传；原因码读取） | `agent/core/ObservationStatus.java`、`agent/core/ObservationClassifier.java` | `diagnosis-format.js` `OBSERVATION_STATUSES` 字典、`observationStatusOf`（统一字段优先，内层 data.status 兜底映射） |
+| 证据载体统一字段（status/errorCode/healthStatus + 来源/观测时间/脱敏正文；available/unavailable/partial 工厂与派生方法） | `agent/core/AgentEvidence.java`、`SupervisorRouter.reindex`、`diagnosis/AutonomousDiagnosisReport.Evidence`、`troubleshoot/TroubleshootReport.Evidence`、`DiagnosisLoop`/`EvidenceCollector` 证据填充 | `ServiceDiagnosisReport.vue`、`TroubleshootReportView.vue`、`AlertDetail.vue` 证据头部观察状态与错误码标签 |
+| 服务健康检查四态细分（ResourceAccessException→UNREACHABLE；body 含 UP→UP、含 DOWN→DOWN、其余→UNKNOWN；其他异常→DOWN） | `ops/service/ServiceHealthChecker.java`、`schema.sql`/`seed.sql` 状态口径对齐 | 服务管理健康状态标签 |
+
 
 ### 5. RBAC、安全与横切能力
 
@@ -221,6 +231,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（P1.1 统一工具观察结构）：后端 `clean test` 全量 1369 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 89 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮：新增 `ObservationStatus` 四态枚举与 `ObservationClassifier`（外层状态归一、多窗口最弱聚合、UNKNOWN 不拉低、健康结论透传、原因码读取）；`AgentEvidence` record 增 status/errorCode/healthStatus 字段与 available/unavailable/partial 工厂；诊断报告、排障报告证据同步三字段，失败证据落 errorCode；服务健康检查细分 UNREACHABLE/UNKNOWN，MySQL schema/seed、知识库与原型演示标签口径对齐；前端证据头部展示观察状态与错误码标签，`observationStatusOf` 纯函数覆盖统一字段优先、内层兜底、未知回退。待补：UNREACHABLE 连接不可达分支单测（withException 仅收 IOException）、真实绑定源部分失败端到端展示联调。
 - 2026-12-09（P0 二次收口：文档脚本口径对齐 / 限流默认值修复 / 验收记录固化）：后端 `clean test` 全量 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮无新增测试用例。文档侧：修正 README 过时边界定位（本机部署/回退、建议审核、多 Agent 并行取证已落地）、技术栈 ES 适配器措辞、项目结构补齐 agent/runtime/exception 包与 init-scripts 目录树、测试段基线口径；AGENT.MD 移除已失效的迁移文档链接、POC/profile 描述去重、清理过时的 `spring.ai.*` 兼容分句；plan README 边界描述同步。脚本侧：`.env.example` 补全聊天/Embedding/精排/密钥/SMTP/CORS/限流/日志占位变量并与 `application.yml` 占位符逐一核对；ES 模板读写别名、向量维度 1024、standard 分词器与配置一致。配置侧：限流 `rate-limit.type` 默认值由 `redis` 对齐为唯一实现 `bucket4j`，修复默认配置下无 `RateLimiter` bean 的隐患；`redis` 分布式类型仅为预留，尚无对应实现。异常场景核实：未授权、跨租户/部门不可见、知识删除后不可检索、ES/模型不可用降级、工具超时/部分失败、任务旧令牌回写六类场景现有服务层/契约层测试覆盖到位，未补重复单测；Controller 端到端 401/403 集成断言、真实中间件联通、多实例并发一致性列入验收记录待办。新增 `docs/plan/acceptance-checklist.md` 最小验收记录（本地回归命令、*IT 启用方式、已知限制与验收门对照）。
 - 2026-12-09（P0 口径收口：Spring AI 残留清理 / 状态类型枚举对齐 / schema-seed 一致性核对）：后端 `clean test` 全量 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮无新增测试用例，仅做口径清理与字典 / 注释补齐：删除空目录 `ai/adapter/springai/`（pom 无 spring-ai 依赖、主代码无 `org.springframework.ai` 引用）；前端 `diagnosis-format.js` 任务状态字典补齐 `CANCELED` / `UNKNOWN`，与后端 `TaskStatus` 全集 PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/NEEDS_MANUAL/UNKNOWN 对齐，任务类型 INSPECTION/DIAGNOSIS/TROUBLESHOOT、证据类型 INSPECTION_REPORT/DIAGNOSIS_REPORT/TROUBLESHOOT_REPORT 前后端一致；`init-scripts/mysql/schema.sql` 任务类型 / 状态 / 证据类型三处过时注释更新为完整枚举；seed 权限码逐一对照后端 `@PreAuthorize` / `SecurityUtils.hasPermission` 全集，后端用到的权限码均被 seed 覆盖，演示服务数据字段与表结构对齐。根目录 `init-scripts/schema.sql`、`seed.sql` 为 PostgreSQL 16 + pgvector 遗留脚本，仅由 Compose `legacy` profile 挂载，默认 MySQL 初始化只使用 `init-scripts/mysql/`，未被应用数据源读取。
 - 2026-12-09（M2.10 排障链路接入 Supervisor 总控 / 取证线程池治理）：后端全量回归 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。排障编排改为先由 Supervisor 按基线事实选能力域，决策经服务端校验归一化，模型不可用或空选路兜底全量；取证仍按绑定源 / 白名单指标逐个并行以保留多源多指标维度，根因综合仍走既有 RootCauseAgent 以保留定位、置信度、建议、证据链与限制等完整结构化决策，前端展示契约不破。取证并行执行器由方法内 `newFixedThreadPool` 加 `shutdownNow` 改为注入 Spring 管理的共享虚拟线程执行器 `forensicVirtualExecutor`，信号量并发上限 8，对齐下游有界连接，不再与主任务平台池嵌套争抢。新增后端单测覆盖：编排器总控选路过滤 / 选路异常降级全量、采集器全量并行 / 失败工具转缺口证据 / 选中能力域过滤。诊断链路 DiagnosisLoop 尚未接 Supervisor；执行链路 Writer / Runner / 超时 / 补偿收敛到通用 runtime、ReAct 循环归位、两条链路证据回灌闭环仍属后续项。

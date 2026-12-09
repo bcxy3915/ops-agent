@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS `ops_service` (
     `env` VARCHAR(32) DEFAULT 'dev' COMMENT '环境',
     `tags` JSON COMMENT '标签（JSON）',
     `auth_token` VARCHAR(255) COMMENT '认证令牌',
-    `status` VARCHAR(16) DEFAULT 'UNKNOWN' COMMENT '服务健康状态：UP/DOWN/DEGRADED/UNKNOWN',
+    `status` VARCHAR(16) DEFAULT 'UNKNOWN' COMMENT '服务健康状态：UP/DOWN/UNREACHABLE/UNKNOWN',
     `last_checked_at` DATETIME(6) COMMENT '最近检查时间',
     `registered_at` DATETIME(6) COMMENT '注册时间',
     `updated_at` DATETIME(6) COMMENT '更新时间',

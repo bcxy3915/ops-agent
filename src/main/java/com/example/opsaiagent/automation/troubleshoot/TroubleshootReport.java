@@ -1,5 +1,6 @@
 package com.example.opsaiagent.automation.troubleshoot;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 
 /**
@@ -40,8 +41,11 @@ public record TroubleshootReport(String status, String reason, String locationCo
      * @param agent 采集专家
      * @param collectedAt 采集完成毫秒时间
      * @param data 结构化数据
+     * @param status 采集观察状态 AVAILABLE/PARTIAL/UNAVAILABLE/UNKNOWN
+     * @param errorCode 缺口或失败原因码，完整可用时为空
+     * @param healthStatus 底层健康/可达结论，无可识别结论时为空
      */
-    public record Evidence(String id, String type, String agent, long collectedAt,
-                           com.fasterxml.jackson.databind.JsonNode data) {
+    public record Evidence(String id, String type, String agent, long collectedAt, JsonNode data,
+                           String status, String errorCode, String healthStatus) {
     }
 }

@@ -214,7 +214,7 @@ class InspectionTaskPersistenceTest {
     void persistsDynamicStepsAndManualOutcomeAtomically() throws Exception {
         when(steps.insert(any(AgentStepEntity.class))).thenReturn(1);
         var observation = new AutonomousDiagnosisReport.Evidence("e1", "LOGS", 3000,
-                mapper.valueToTree(Map.of("status", "UNAVAILABLE")));
+                mapper.valueToTree(Map.of("status", "UNAVAILABLE")), "UNAVAILABLE", null, "UNAVAILABLE");
         var diagnosis = new AutonomousDiagnosisReport("NEEDS_MANUAL", "ROUND_BUDGET_EXHAUSTED", "需人工排查",
                 "证据不足", List.of(), List.of(new AutonomousDiagnosisReport.Step(2, "LOGS", "main", "e1", "SUCCEEDED")),
                 List.of(observation));

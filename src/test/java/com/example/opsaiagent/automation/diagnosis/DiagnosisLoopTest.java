@@ -165,6 +165,8 @@ class DiagnosisLoopTest {
         var result = loop.run(baseline("ABNORMAL"));
         assertThat(result.steps().getFirst().status()).isEqualTo("FAILED");
         assertThat(result.evidence().getLast().data().toString()).contains("TOOL_EXECUTION_FAILED").doesNotContain("private-url");
+        assertThat(result.evidence().getLast().status()).isEqualTo("UNAVAILABLE");
+        assertThat(result.evidence().getLast().errorCode()).isEqualTo("TOOL_EXECUTION_FAILED");
     }
 
     /**

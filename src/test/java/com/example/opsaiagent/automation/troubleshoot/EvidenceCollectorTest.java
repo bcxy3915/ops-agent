@@ -103,6 +103,8 @@ class EvidenceCollectorTest {
                 .filter(EvidenceCollector.Collected::failed).toList();
         assertThat(failed).hasSize(1);
         assertThat(failed.getFirst().agent()).isEqualTo("LOG_ANALYST");
+        assertThat(failed.getFirst().evidence().status()).isEqualTo("UNAVAILABLE");
+        assertThat(failed.getFirst().evidence().errorCode()).isEqualTo("TOOL_EXECUTION_FAILED");
         assertThat(results).filteredOn(item -> !item.failed()).hasSize(6);
     }
 

@@ -1,10 +1,13 @@
 package com.example.opsaiagent.automation.diagnosis;
 
 import com.example.opsaiagent.agent.core.AgentContext;
+import com.example.opsaiagent.agent.core.ObservationClassifier;
+import com.example.opsaiagent.agent.core.ObservationStatus;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.automation.service.PriorEvidence;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,7 +131,8 @@ public class DiagnosisLoop {
         List<AutonomousDiagnosisReport.Evidence> evidence = new ArrayList<>();
         List<AutonomousDiagnosisReport.Step> steps = new ArrayList<>();
         evidence.add(new AutonomousDiagnosisReport.Evidence("e0", "INSPECTION_REPORT",
-                baseline.completedAt(), mapper.valueToTree(baseline)));
+                baseline.completedAt(), mapper.valueToTree(baseline),
+                ObservationStatus.AVAILABLE.name(), null, baseline.status()));
         if ("HEALTHY".equals(baseline.status())) {
             return new AutonomousDiagnosisReport("COMPLETED", "NO_ANOMALY", "本次巡检未发现规则异常",
                     "仅覆盖已配置的巡检项目", List.of("e0"), List.of(), List.copyOf(evidence));
@@ -179,7 +183,7 @@ public class DiagnosisLoop {
                 status = "FAILED";
             }
             String id = "e" + evidence.size();
-            evidence.add(new AutonomousDiagnosisReport.Evidence(id, action, System.currentTimeMillis(), mapper.valueToTree(result)));
+            evidence.add(buildEvidence(id, action, System.currentTimeMillis(), result));
             steps.add(new AutonomousDiagnosisReport.Step(steps.size() + 2, action, argument, id, status));
             if (clock.getAsLong() >= deadline) return stop("TIME_BUDGET_EXHAUSTED", steps, evidence);
         }
@@ -253,5 +257,42 @@ public class DiagnosisLoop {
                                             List<AutonomousDiagnosisReport.Evidence> evidence) {
         return new AutonomousDiagnosisReport("NEEDS_MANUAL", reason, "自动诊断未完成，请依据已采集证据继续排查",
                 "未形成可验证的完整结论", List.of(), List.copyOf(steps), List.copyOf(evidence));
+    }
+
+    /**
+     * 组装步骤级证据：按载荷归一采集观察状态，不可用时保留原因码，健康结论原样透传。
+     *
+     * @param id 证据 ID
+     * @param type 工具来源
+     * @param collectedAt 采集完成时间
+     * @param payload 取证载荷
+     * @return 报告证据
+     */
+    private AutonomousDiagnosisReport.Evidence buildEvidence(String id, String type, long collectedAt,
+                                                             Object payload) {
+        JsonNode tree = mapper.valueToTree(payload);
+        ObservationStatus observation = ObservationClassifier.classify(payload);
+        String reason = readReason(payload);
+        String health = ObservationClassifier.healthStatus(payload);
+        return new AutonomousDiagnosisReport.Evidence(id, type, collectedAt, tree, observation.name(),
+                observation == ObservationStatus.UNAVAILABLE ? reason : null, health);
+    }
+
+    /**
+     * 从载荷读取失败原因码；非 Map/JsonNode 载荷返回空。
+     *
+     * @param payload 取证载荷
+     * @return 原因码，可为空
+     */
+    private String readReason(Object payload) {
+        if (payload instanceof Map<?, ?> map) {
+            Object reason = map.get("reason");
+            return reason == null ? null : String.valueOf(reason);
+        }
+        if (payload instanceof JsonNode node) {
+            JsonNode reason = node.get("reason");
+            return reason == null || reason.isNull() ? null : reason.asText();
+        }
+        return null;
     }
 }

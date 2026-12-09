@@ -194,8 +194,8 @@ public class SupervisorRouter {
         for (SupervisorOutcome.WorkerResult result : workerResults) {
             for (AgentEvidence evidence : result.outcome().evidence()) {
                 merged.add(new AgentEvidence("e" + seq++, evidence.source(), evidence.kind(),
-                        evidence.collectedAtMs(), evidence.payload(), evidence.unavailable(),
-                        evidence.unavailableReason()));
+                        evidence.collectedAtMs(), evidence.payload(), evidence.status(),
+                        evidence.errorCode(), evidence.healthStatus()));
             }
         }
         merged.sort(Comparator.comparing(AgentEvidence::id));

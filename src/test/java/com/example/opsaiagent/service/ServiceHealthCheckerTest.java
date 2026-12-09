@@ -113,6 +113,20 @@ class ServiceHealthCheckerTest {
     }
 
     @Test
+    @DisplayName("checkNow：响应无法识别健康状态时返回 UNKNOWN")
+    void checkNow_unknownBody() {
+        when(serviceRegistry.getByName("svc-a")).thenReturn(info("svc-a"));
+        when(serviceManager.findByName("svc-a")).thenReturn(Optional.of(entity("svc-a")));
+        server.expect(requestTo("http://svc-a:8080/actuator/health"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        String status = checker.checkNow("svc-a");
+
+        assertThat(status).isEqualTo("UNKNOWN");
+        verify(serviceManager).updateStatus("id-svc-a", "UNKNOWN");
+    }
+
+    @Test
     @DisplayName("checkNow：服务不存在抛业务异常")
     void checkNow_serviceNotFound() {
         when(serviceRegistry.getByName("unknown")).thenReturn(null);

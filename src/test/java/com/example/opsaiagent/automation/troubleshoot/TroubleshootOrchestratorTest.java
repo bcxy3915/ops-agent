@@ -82,7 +82,7 @@ class TroubleshootOrchestratorTest {
     @Test
     void validDecisionIsAcceptedWithLocationAndRecommendation() {
         var evidence = new TroubleshootReport.Evidence("e1", "SQL_ANALYZE", "SQL_ANALYST", 2_000,
-                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
+                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")), "AVAILABLE", null, "AVAILABLE");
         when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
                 new EvidenceCollector.Collected("SQL_ANALYST", "SQL_ANALYZE", "sql-src", false, evidence)));
         when(agent.decide(anyString())).thenReturn(new RootCauseDecision(
@@ -119,7 +119,7 @@ class TroubleshootOrchestratorTest {
     @Test
     void modelFailureKeepsEvidence() {
         var evidence = new TroubleshootReport.Evidence("e1", "LOGS", "LOG_ANALYST", 2_000,
-                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
+                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")), "AVAILABLE", null, "AVAILABLE");
         when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
                 new EvidenceCollector.Collected("LOG_ANALYST", "LOGS", "log-src", false, evidence)));
         when(agent.decide(anyString())).thenThrow(new IllegalStateException("model down"));
@@ -153,7 +153,7 @@ class TroubleshootOrchestratorTest {
         when(router.selectForensicWorkers(any(AgentContext.class)))
                 .thenReturn(List.of("SQL_ANALYST", "METRIC_ANALYST"));
         var evidence = new TroubleshootReport.Evidence("e1", "SQL_ANALYZE", "SQL_ANALYST", 2_000,
-                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
+                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")), "AVAILABLE", null, "AVAILABLE");
         when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
                 new EvidenceCollector.Collected("SQL_ANALYST", "SQL_ANALYZE", "sql-src", false, evidence)));
         when(agent.decide(anyString())).thenReturn(new RootCauseDecision(

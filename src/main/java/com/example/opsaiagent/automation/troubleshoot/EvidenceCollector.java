@@ -1,5 +1,7 @@
 package com.example.opsaiagent.automation.troubleshoot;
 
+import com.example.opsaiagent.agent.core.ObservationClassifier;
+import com.example.opsaiagent.agent.core.ObservationStatus;
 import com.example.opsaiagent.inspection.config.BusinessProbeProperties;
 import com.example.opsaiagent.inspection.config.InspectionLogProperties;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
@@ -188,8 +190,7 @@ public class EvidenceCollector {
         try {
             Object result = task.work().get();
             return new Collected(task.agent(), task.action(), task.argument(), false,
-                    new TroubleshootReport.Evidence(evidenceId, task.action(), task.agent(), collectedAt,
-                            mapper.valueToTree(result)));
+                    buildEvidence(evidenceId, task.action(), task.agent(), collectedAt, result));
         } catch (Exception failure) {
             return unavailable(task, ids, "TOOL_EXECUTION_FAILED");
         }
@@ -201,9 +202,46 @@ public class EvidenceCollector {
     private Collected unavailable(Task task, AtomicInteger ids, String reason) {
         String evidenceId = "e" + ids.getAndIncrement();
         long collectedAt = System.currentTimeMillis();
+        Map<String, Object> payload = Map.of("status", "UNAVAILABLE", "reason", reason);
         return new Collected(task.agent(), task.action(), task.argument(), true,
                 new TroubleshootReport.Evidence(evidenceId, task.action(), task.agent(), collectedAt,
-                        mapper.valueToTree(Map.of("status", "UNAVAILABLE", "reason", reason))));
+                        mapper.valueToTree(payload), ObservationStatus.UNAVAILABLE.name(), reason, null));
+    }
+
+    /**
+     * 组装步骤级证据：按载荷归一采集观察状态，健康结论原样透传。
+     *
+     * @param id 证据 ID
+     * @param type 动作类型
+     * @param agent 采集专家
+     * @param collectedAt 采集完成时间
+     * @param payload 取证载荷
+     * @return 报告证据
+     */
+    private TroubleshootReport.Evidence buildEvidence(String id, String type, String agent, long collectedAt,
+                                                      Object payload) {
+        var observation = ObservationClassifier.classify(payload);
+        String reason = observation == ObservationStatus.UNAVAILABLE ? readReason(payload) : null;
+        return new TroubleshootReport.Evidence(id, type, agent, collectedAt, mapper.valueToTree(payload),
+                observation.name(), reason, ObservationClassifier.healthStatus(payload));
+    }
+
+    /**
+     * 从载荷读取失败原因码；非 Map/JsonNode 载荷返回空。
+     *
+     * @param payload 取证载荷
+     * @return 原因码，可为空
+     */
+    private String readReason(Object payload) {
+        if (payload instanceof Map<?, ?> map) {
+            Object reason = map.get("reason");
+            return reason == null ? null : String.valueOf(reason);
+        }
+        if (payload instanceof com.fasterxml.jackson.databind.JsonNode node) {
+            var reason = node.get("reason");
+            return reason == null || reason.isNull() ? null : reason.asText();
+        }
+        return null;
     }
 
     /**
