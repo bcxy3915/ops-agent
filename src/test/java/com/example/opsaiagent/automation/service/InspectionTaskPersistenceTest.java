@@ -11,9 +11,11 @@ import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
 import com.example.opsaiagent.automation.mapper.AgentEvidenceMapper;
 import com.example.opsaiagent.automation.mapper.AgentStepMapper;
 import com.example.opsaiagent.automation.mapper.AgentTaskMapper;
+import com.example.opsaiagent.common.config.InstanceIdentity;
 import com.example.opsaiagent.exception.BusinessException;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.ops.entity.OpsServiceEntity;
+import com.example.opsaiagent.runtime.core.TaskLease;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +51,8 @@ class InspectionTaskPersistenceTest {
     private final AgentStepMapper steps = mock(AgentStepMapper.class);
     private final AgentEvidenceMapper evidence = mock(AgentEvidenceMapper.class);
     private final ObjectMapper mapper = spy(new ObjectMapper());
+    private final InstanceIdentity instanceIdentity = mock(InstanceIdentity.class);
+    private final TaskLease taskLease = mock(TaskLease.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private InspectionTaskPersistence persistence;
     private AgentTaskEntity task;
@@ -64,7 +69,12 @@ class InspectionTaskPersistenceTest {
         TableInfoHelper.initTableInfo(assistant, AgentTaskEntity.class);
         TableInfoHelper.initTableInfo(assistant, AgentStepEntity.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        var proxy = new ProxyFactory(new InspectionTaskPersistence(tasks, steps, evidence, mapper));
+        LocalDateTime leaseExpireAt = LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(10);
+        when(instanceIdentity.id()).thenReturn("instance-A");
+        when(taskLease.expireAt(any(LocalDateTime.class))).thenReturn(leaseExpireAt);
+        when(taskLease.expireAt()).thenReturn(leaseExpireAt);
+        var proxy = new ProxyFactory(new InspectionTaskPersistence(tasks, steps, evidence, mapper,
+                instanceIdentity, taskLease));
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         persistence = (InspectionTaskPersistence) proxy.getProxy();

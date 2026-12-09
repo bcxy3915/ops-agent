@@ -70,7 +70,21 @@ class AgentTaskBackgroundRunnerTest {
 
         runner.submit(task);
 
+        verify(persistence).renewLease(task);
         verify(persistence).complete(task, report);
+        verify(persistence, never()).fail(any());
+        verify(eventBus).publish("task");
+        verify(eventBus).complete("task");
+    }
+
+    @Test
+    void cancelsTaskWhenCancelRequested() throws Exception {
+        task.setCancelRequested(true);
+
+        runner.submit(task);
+
+        verify(persistence).finalizeCanceled(task);
+        verify(persistence, never()).complete(any(), any());
         verify(persistence, never()).fail(any());
         verify(eventBus).publish("task");
         verify(eventBus).complete("task");

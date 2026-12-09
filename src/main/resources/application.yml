@@ -104,6 +104,12 @@ ops-agent:
       enabled: true
       timeout-ms: 600000
       renew-interval-ms: 30000
+  # 通用后台任务运行时：排障 / 诊断 / 巡检任务复用线程池与租约口径，与执行链路分别配置
+  runtime:
+    lease:
+      enabled: true
+      timeout-ms: 600000
+      renew-interval-ms: 30000
   chat:
     turn:
       # 租约必须大于整轮超时；实例崩溃后到期可由新请求接管

@@ -63,6 +63,13 @@ public class AgentTaskBackgroundRunner {
             log.warn("后台任务：记录 {} 状态为 {}，非执行中，跳过", task.getId(), current.getStatus());
             return;
         }
+        if (Boolean.TRUE.equals(current.getCancelRequested())) {
+            log.info("后台任务：记录 {} 已收到取消请求，在动作前协同停止", task.getId());
+            persistence.finalizeCanceled(current);
+            publishAndComplete(current.getId());
+            return;
+        }
+        persistence.renewLease(current);
         try {
             switch (current.getTaskType() == null ? "" : current.getTaskType()) {
                 case "TROUBLESHOOT" -> runTroubleshoot(current);
@@ -78,9 +85,25 @@ public class AgentTaskBackgroundRunner {
             }
             log.warn("后台任务执行失败，任务 ID：{}，异常类型：{}", current.getId(), failure.getClass().getSimpleName());
         } finally {
-            eventBus.publish(current.getId());
-            eventBus.complete(current.getId());
+            publishAndComplete(current.getId());
         }
+    }
+
+    /** 发布终态信号并关闭订阅流。 */
+    private void publishAndComplete(String taskId) {
+        eventBus.publish(taskId);
+        eventBus.complete(taskId);
+    }
+
+    /**
+     * 重读库判断是否已被请求取消；编排长调用前复查，避免对已取消任务继续取证。
+     *
+     * @param task 后台执行中的任务
+     * @return 已请求取消为 true
+     */
+    private boolean cancelRequested(AgentTaskEntity task) {
+        AgentTaskEntity latest = persistence.reload(task.getId(), task.getTenantId());
+        return latest != null && Boolean.TRUE.equals(latest.getCancelRequested());
     }
 
     /**
@@ -91,6 +114,10 @@ public class AgentTaskBackgroundRunner {
     private void runInspection(AgentTaskEntity task) throws JsonProcessingException {
         InspectionReport report = inspection.inspect(task.getServiceId());
         verifyScope(task);
+        if (cancelRequested(task)) {
+            persistence.finalizeCanceled(task);
+            return;
+        }
         persistence.complete(task, report);
     }
 
@@ -102,6 +129,10 @@ public class AgentTaskBackgroundRunner {
     private void runTroubleshoot(AgentTaskEntity task) throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
+        if (cancelRequested(task)) {
+            persistence.finalizeCanceled(task);
+            return;
+        }
         TroubleshootReport report = troubleshootOrchestrator.run(baseline);
         persistence.completeTroubleshoot(task, baseline, report);
         try {
@@ -119,6 +150,10 @@ public class AgentTaskBackgroundRunner {
     private void runDiagnosis(AgentTaskEntity task) throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
+        if (cancelRequested(task)) {
+            persistence.finalizeCanceled(task);
+            return;
+        }
         AutonomousDiagnosisReport result = diagnosisLoop.run(baseline);
         persistence.completeDiagnosis(task, baseline, result);
     }

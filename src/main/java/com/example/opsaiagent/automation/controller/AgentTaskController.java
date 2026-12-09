@@ -4,12 +4,16 @@ import com.example.opsaiagent.audit.annotation.AuditLog;
 import com.example.opsaiagent.automation.dto.AgentTaskDetail;
 import com.example.opsaiagent.automation.dto.AgentTaskSummary;
 import com.example.opsaiagent.automation.service.AgentTaskQueryService;
+import com.example.opsaiagent.automation.service.InspectionTaskPersistence;
 import com.example.opsaiagent.automation.service.InspectionTaskService;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
 import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
 import com.example.opsaiagent.common.api.ApiResponse;
+import com.example.opsaiagent.common.error.ErrorCode;
+import com.example.opsaiagent.exception.BusinessException;
 import com.example.opsaiagent.ratelimit.annotation.RateLimit;
 import com.example.opsaiagent.runtime.core.TaskEventBus;
+import com.example.opsaiagent.security.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -34,6 +38,7 @@ public class AgentTaskController {
     private final AgentTaskQueryService queries;
     private final AutonomousDiagnosisService diagnoses;
     private final TroubleshootService troubleshoots;
+    private final InspectionTaskPersistence persistence;
     private final TaskEventBus eventBus;
 
     /**
@@ -87,6 +92,30 @@ public class AgentTaskController {
     @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:read')")
     @GetMapping("/{taskId}")
     public ApiResponse<AgentTaskDetail> detail(@PathVariable String taskId) {
+        return ApiResponse.success(queries.detail(taskId));
+    }
+
+    /**
+     * 请求取消在途任务：不直接落终态，置取消请求标志，后台任务在步骤间隙协同停止落 CANCELED。
+     * 已发出的模型 / 工具调用不保证撤销，目标状态需人工核对；终态记录不可取消。
+     *
+     * @param taskId 任务 ID
+     * @return 取消请求后的任务详情
+     */
+    @Operation(summary = "请求取消在途任务")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:trigger')")
+    @AuditLog(operation = "AGENT_TASK_CANCEL", description = "请求取消在途诊断 / 排障任务")
+    @PostMapping("/{taskId}/cancel")
+    public ApiResponse<AgentTaskDetail> cancel(@PathVariable String taskId) {
+        queries.detail(taskId);
+        String tenantId = SecurityUtils.getCurrentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new BusinessException(ErrorCode.TENANT_REQUIRED);
+        }
+        int rows = persistence.requestCancel(taskId, tenantId);
+        if (rows != 1) {
+            throw new BusinessException(ErrorCode.AGENT_TASK_STATE_INVALID, "任务已终态或不可取消");
+        }
         return ApiResponse.success(queries.detail(taskId));
     }
 

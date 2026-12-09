@@ -10,22 +10,28 @@ import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
 import com.example.opsaiagent.automation.mapper.AgentEvidenceMapper;
 import com.example.opsaiagent.automation.mapper.AgentStepMapper;
 import com.example.opsaiagent.automation.mapper.AgentTaskMapper;
+import com.example.opsaiagent.common.config.InstanceIdentity;
 import com.example.opsaiagent.common.error.ErrorCode;
 import com.example.opsaiagent.exception.BusinessException;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.ops.entity.OpsServiceEntity;
+import com.example.opsaiagent.runtime.core.TaskLease;
+import com.example.opsaiagent.runtime.core.TaskStatus;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.UUID;
 
 /** 只负责短事务，采集和模型调用不得置于本服务事务内。 */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InspectionTaskPersistence {
@@ -33,6 +39,8 @@ public class InspectionTaskPersistence {
     private final AgentStepMapper steps;
     private final AgentEvidenceMapper evidence;
     private final ObjectMapper mapper;
+    private final InstanceIdentity instanceIdentity;
+    private final TaskLease taskLease;
 
     /**
      * 原子创建任务与首个实时观测步骤。
@@ -53,7 +61,12 @@ public class InspectionTaskPersistence {
         task.setTaskType("INSPECTION");
         task.setStatus("RUNNING");
         task.setExecutionToken(id());
-        task.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        task.setCreatedAt(now);
+        task.setStartedAt(now);
+        task.setOwnerInstance(instanceIdentity.id());
+        task.setLeaseExpireAt(taskLease.expireAt(now));
+        task.setCancelRequested(false);
         requireOne(tasks.insert(task));
         AgentStepEntity step = new AgentStepEntity();
         step.setId(id());
@@ -112,6 +125,80 @@ public class InspectionTaskPersistence {
     public AgentTaskEntity reload(String id, String tenantId) {
         return tasks.selectOne(new LambdaQueryWrapper<AgentTaskEntity>()
                 .eq(AgentTaskEntity::getId, id).eq(AgentTaskEntity::getTenantId, tenantId));
+    }
+
+    /**
+     * 续期租约：仅当记录仍在执行中且归属当前实例时刷新到期时刻，避免其他实例抢占的记录被续期。
+     *
+     * @param task 后台执行中的任务
+     * @return 影响行数；0 表示记录已离开在途或归属其他实例
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int renewLease(AgentTaskEntity task) {
+        return tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getId, task.getId())
+                .eq(AgentTaskEntity::getTenantId, task.getTenantId())
+                .eq(AgentTaskEntity::getExecutionToken, task.getExecutionToken())
+                .eq(AgentTaskEntity::getOwnerInstance, instanceIdentity.id())
+                .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING)
+                .set(AgentTaskEntity::getLeaseExpireAt, taskLease.expireAt()));
+    }
+
+    /**
+     * 置人工取消请求标志：非终态记录标记 cancelRequested，后台任务在步骤间隙协同停止。
+     * 不直接落取消终态；已发出的模型 / 工具动作不保证撤销，限制在状态与提示中说明。
+     *
+     * @param id       任务 ID
+     * @param tenantId 归属租户 ID
+     * @return 影响行数；0 表示记录已终态或不可取消
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int requestCancel(String id, String tenantId) {
+        return tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getId, id)
+                .eq(AgentTaskEntity::getTenantId, tenantId)
+                .notIn(AgentTaskEntity::getStatus, TaskStatus.isTerminalList())
+                .set(AgentTaskEntity::getCancelRequested, true));
+    }
+
+    /**
+     * 后台任务协同停止后落取消终态：执行中 → CANCELED，记录完成时间与固定取消码。
+     *
+     * @param task 后台执行中的任务
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void finalizeCanceled(AgentTaskEntity task) {
+        LocalDateTime completed = LocalDateTime.now(ZoneOffset.UTC);
+        int rows = tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getId, task.getId())
+                .eq(AgentTaskEntity::getTenantId, task.getTenantId())
+                .eq(AgentTaskEntity::getExecutionToken, task.getExecutionToken())
+                .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING)
+                .set(AgentTaskEntity::getStatus, TaskStatus.CANCELED)
+                .set(AgentTaskEntity::getErrorCode, "AGENT_TASK_CANCELED")
+                .set(AgentTaskEntity::getCompletedAt, completed));
+        if (rows != 1) {
+            log.warn("取消终态任务 {} 回写跳过，影响行数 {}", task.getId(), rows);
+        }
+    }
+
+    /**
+     * 启动兜底与超时扫描：把租约过期或无租约的遗留执行中任务标记 UNKNOWN（结果未知、转人工）。
+     *
+     * @param hanging 遗留执行中任务列表
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void markInterrupted(Collection<AgentTaskEntity> hanging) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        for (AgentTaskEntity task : hanging) {
+            tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
+                    .eq(AgentTaskEntity::getId, task.getId())
+                    .eq(AgentTaskEntity::getTenantId, task.getTenantId())
+                    .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING)
+                    .set(AgentTaskEntity::getStatus, TaskStatus.UNKNOWN)
+                    .set(AgentTaskEntity::getErrorCode, "AGENT_TASK_INTERRUPTED")
+                    .set(AgentTaskEntity::getCompletedAt, now));
+        }
     }
 
     /**

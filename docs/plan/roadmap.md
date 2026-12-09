@@ -15,7 +15,7 @@
 - 已落地专职 Agent 契约化 `agent/`：统一上下文 / 预算 / 证据 / 结果 / 错误契约，四个只读能力域 Worker 与根因综合 Worker 可脱离编排独立调用、彼此不引用、不落业务表；SQL 分析补齐只读端点。
 - 已手写 Supervisor 总控：模型选 Worker 与并行/串行策略，服务端白名单校验决策，非法标识丢弃、模型不可用兜底全量并行，汇聚证据重编号唯一；AiService 统一注册到 `agent/config`。
 - 诊断 / 排障 / 巡检已摘同步阻塞：提交即返回运行中快照，编排交通用线程池后台执行，终态经事件总线推送并提供 SSE 端点，前端轮询终态；总线为单实例内存实现，轮询作降级兜底。
-- 待收敛：场景编排当前仍走既有 Orchestrator / DiagnosisLoop，尚未切到 Supervisor 派单；执行链路的 Writer / Runner / 超时扫描 / 补偿仍在 `automation/execution`，后续收敛到通用 runtime；后台任务超时扫描、租约续期、ReAct 循环归位、两条链路证据回灌闭环为后续项。本轮不引入 langgraph4j，待出现多轮回补、并行汇聚、断点续跑、可视化调试需求时再评估并锁 LTS 版本。
+- 待收敛：场景编排当前仍走既有 Orchestrator / DiagnosisLoop，尚未切到 Supervisor 派单；执行链路的 Writer / Runner / 超时扫描 / 补偿仍在 `automation/execution`，后续收敛到通用 runtime。排障 / 诊断 / 巡检后台任务的租约归属与续期、租约超时扫描、启动兜底回收、在途取消协同已落地；ReAct 循环归位、多轮编排间隙续期、两条链路证据回灌闭环为后续项。本轮不引入 langgraph4j，待出现多轮回补、并行汇聚、断点续跑、可视化调试需求时再评估并锁 LTS 版本。
 
 ## P0：契约收口与现状对齐
 
