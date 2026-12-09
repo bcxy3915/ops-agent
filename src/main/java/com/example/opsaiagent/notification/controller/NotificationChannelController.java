@@ -30,18 +30,20 @@ import java.util.Map;
 
 /**
  * 通知渠道配置管理接口（T11）
+ *
+ * 列表查看使用 notification:read 或 notification:manage；渠道增删改仍需 notification:manage。
  */
 @Tag(name = "通知渠道", description = "通知渠道的增删改查与测试发送")
 @RestController
 @RequestMapping("/api/notifications/channels")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('notification:manage')")
 public class NotificationChannelController {
 
     private final NotificationChannelService notificationChannelService;
 
-    @Operation(summary = "查询通知渠道列表")
+    @Operation(summary = "查询通知渠道列表", description = "渠道配置含敏感凭据，仅 notification:manage 可见完整配置")
     @GetMapping
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<List<NotificationChannelResponse>> list(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) Boolean enabled) {
@@ -53,6 +55,7 @@ public class NotificationChannelController {
     @RateLimit(key = "notificationWrite", limit = 20, period = 60, dimension = RateLimit.Dimension.USER)
     @AuditLog(operation = "CREATE_NOTIFICATION_CHANNEL", description = "创建通知渠道")
     @PostMapping
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<NotificationChannelResponse> create(@Valid @RequestBody NotificationChannelRequest request) {
         return ApiResponse.success(toResponse(notificationChannelService.create(request)));
     }
@@ -61,6 +64,7 @@ public class NotificationChannelController {
     @RateLimit(key = "notificationWrite", limit = 20, period = 60, dimension = RateLimit.Dimension.USER)
     @AuditLog(operation = "UPDATE_NOTIFICATION_CHANNEL", description = "更新通知渠道")
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<NotificationChannelResponse> update(@PathVariable Long id,
                                                            @Valid @RequestBody NotificationChannelRequest request) {
         return ApiResponse.success(toResponse(notificationChannelService.update(id, request)));
@@ -70,6 +74,7 @@ public class NotificationChannelController {
     @RateLimit(key = "notificationWrite", limit = 20, period = 60, dimension = RateLimit.Dimension.USER)
     @AuditLog(operation = "TOGGLE_NOTIFICATION_CHANNEL", description = "切换通知渠道启停")
     @PutMapping("/{id}/enabled")
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<NotificationChannelResponse> setEnabled(@PathVariable Long id,
                                                                @RequestBody Map<String, Boolean> payload) {
         boolean enabled = payload == null || payload.getOrDefault("enabled", Boolean.TRUE);
@@ -80,14 +85,16 @@ public class NotificationChannelController {
     @RateLimit(key = "notificationWrite", limit = 20, period = 60, dimension = RateLimit.Dimension.USER)
     @AuditLog(operation = "DELETE_NOTIFICATION_CHANNEL", description = "删除通知渠道")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<Map<String, Object>> delete(@PathVariable Long id) {
         notificationChannelService.delete(id);
         return ApiResponse.success(Map.of("deleted", id));
     }
 
-    @Operation(summary = "测试发送", description = "向渠道发送一条测试通知，返回发送记录")
+    @Operation(summary = "测试发送", description = "向渠道发送一条测试通知，返回发送记录；需要 notification:manage")
     @RateLimit(key = "notificationWrite", limit = 10, period = 60, dimension = RateLimit.Dimension.USER)
     @PostMapping("/{id}/test")
+    @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<NotificationRecordResponse> test(@PathVariable Long id) {
         NotificationRecordEntity record = notificationChannelService.testSend(id);
         NotificationRecordResponse response = NotificationRecordResponse.builder().build();

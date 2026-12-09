@@ -11,7 +11,6 @@ import com.example.opsaiagent.inspection.service.InspectionService;
 import com.example.opsaiagent.runtime.core.TaskEventBus;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -29,7 +28,6 @@ import java.util.concurrent.Executor;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AgentTaskBackgroundRunner {
 
     private final InspectionService inspection;
@@ -38,8 +36,34 @@ public class AgentTaskBackgroundRunner {
     private final DiagnosisLoop diagnosisLoop;
     private final RecommendationService recommendations;
     private final TaskEventBus eventBus;
-    @Qualifier("taskExecutor")
     private final Executor taskExecutor;
+
+    /**
+     * 创建后台任务执行器，编排复用通用任务线程池。
+     *
+     * @param inspection 巡检服务
+     * @param persistence 任务持久化
+     * @param troubleshootOrchestrator 排障编排器
+     * @param diagnosisLoop 诊断循环
+     * @param recommendations 建议服务
+     * @param eventBus 任务事件总线
+     * @param taskExecutor 通用任务线程池
+     */
+    public AgentTaskBackgroundRunner(InspectionService inspection,
+                                     InspectionTaskPersistence persistence,
+                                     TroubleshootOrchestrator troubleshootOrchestrator,
+                                     DiagnosisLoop diagnosisLoop,
+                                     RecommendationService recommendations,
+                                     TaskEventBus eventBus,
+                                     @Qualifier("taskExecutor") Executor taskExecutor) {
+        this.inspection = inspection;
+        this.persistence = persistence;
+        this.troubleshootOrchestrator = troubleshootOrchestrator;
+        this.diagnosisLoop = diagnosisLoop;
+        this.recommendations = recommendations;
+        this.eventBus = eventBus;
+        this.taskExecutor = taskExecutor;
+    }
 
     /**
      * 提交任务到后台线程池执行；提交成功只代表交接成功，不代表处理完成。

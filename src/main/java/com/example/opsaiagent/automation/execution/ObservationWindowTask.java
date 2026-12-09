@@ -3,8 +3,8 @@ package com.example.opsaiagent.automation.execution;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.opsaiagent.automation.execution.config.ObservationProperties;
 import com.example.opsaiagent.common.error.ErrorCode;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -23,7 +23,6 @@ import java.util.concurrent.RejectedExecutionException;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(
         name = "ops-agent.execution.observation.enabled",
         matchIfMissing = true
@@ -36,6 +35,30 @@ public class ObservationWindowTask {
     private final ObservationProperties properties;
     private final CompensationRunner compensationRunner;
     private final Executor executor;
+
+    /**
+     * 创建观察窗复检任务，补偿提交复用执行专用线程池。
+     *
+     * @param executionMapper 执行记录 mapper
+     * @param evaluator 观察窗评估器
+     * @param stateWriter 状态回写器
+     * @param properties 观察窗配置
+     * @param compensationRunner 补偿执行器
+     * @param executor 执行专用线程池
+     */
+    public ObservationWindowTask(ExecutionMapper executionMapper,
+                                 ObservationEvaluator evaluator,
+                                 ExecutionStateWriter stateWriter,
+                                 ObservationProperties properties,
+                                 CompensationRunner compensationRunner,
+                                 @Qualifier("executionExecutor") Executor executor) {
+        this.executionMapper = executionMapper;
+        this.evaluator = evaluator;
+        this.stateWriter = stateWriter;
+        this.properties = properties;
+        this.compensationRunner = compensationRunner;
+        this.executor = executor;
+    }
 
     /**
      * 按固定延迟周期扫描到期的观察窗记录。

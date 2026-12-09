@@ -73,6 +73,7 @@ VALUES
     ('alert:silence',       '告警静默',      'alert'),
     ('diagnosis:read',      '诊断查看',      'diagnosis'),
     ('diagnosis:trigger',   '诊断触发',      'diagnosis'),
+    ('notification:read',     '通知记录/渠道查看', 'notification'),
     ('notification:manage', '通知渠道管理',  'notification'),
     ('maintenance:manage',  '维护窗口管理',  'maintenance'),
     ('oncall:manage',       '值班管理',      'oncall'),
@@ -90,6 +91,7 @@ FROM (VALUES
     ('PLATFORM_ADMIN', 'alert:read'),
     ('PLATFORM_ADMIN', 'diagnosis:read'),
     ('PLATFORM_ADMIN', 'user:read'),
+    ('PLATFORM_ADMIN', 'notification:read'),
     ('PLATFORM_ADMIN', 'audit:read'),
 
     ('TENANT_ADMIN', 'dept:manage'),
@@ -111,6 +113,7 @@ FROM (VALUES
     ('TENANT_ADMIN', 'alert:silence'),
     ('TENANT_ADMIN', 'diagnosis:read'),
     ('TENANT_ADMIN', 'diagnosis:trigger'),
+    ('TENANT_ADMIN', 'notification:read'),
     ('TENANT_ADMIN', 'notification:manage'),
     ('TENANT_ADMIN', 'maintenance:manage'),
     ('TENANT_ADMIN', 'oncall:manage'),
@@ -130,6 +133,7 @@ FROM (VALUES
     ('DEPT_ADMIN', 'alert:silence'),
     ('DEPT_ADMIN', 'diagnosis:read'),
     ('DEPT_ADMIN', 'diagnosis:trigger'),
+    ('DEPT_ADMIN', 'notification:read'),
     ('DEPT_ADMIN', 'maintenance:manage'),
     ('DEPT_ADMIN', 'oncall:manage'),
 
@@ -142,11 +146,13 @@ FROM (VALUES
     ('CONTRIBUTOR', 'alert:silence'),
     ('CONTRIBUTOR', 'diagnosis:read'),
     ('CONTRIBUTOR', 'diagnosis:trigger'),
+    ('CONTRIBUTOR', 'notification:read'),
 
     ('VIEWER', 'knowledge:read'),
     ('VIEWER', 'service:read'),
     ('VIEWER', 'alert:read'),
-    ('VIEWER', 'diagnosis:read')
+    ('VIEWER', 'diagnosis:read'),
+    ('VIEWER', 'notification:read')
 ) AS m(role_code, perm_code)
 JOIN ops_role r ON r.code = m.role_code
 JOIN ops_permission p ON p.code = m.perm_code
@@ -208,7 +214,7 @@ VALUES
     ('svc-todo',    'todo-service',    'http://todo-service:8080',    '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"ops","language":"java"}'::jsonb, 'UP',       NOW(), NOW(), NOW(), 't-xinghai', 2),
     ('svc-order',   'order-service',   'http://order-service:8080',   '/actuator/health', '/actuator/metrics', '李娜', 'prod', '{"team":"ops","language":"java"}'::jsonb, 'UP',       NOW(), NOW(), NOW(), 't-xinghai', 4),
     ('svc-payment', 'payment-gateway', 'http://payment-gateway:8080', '/actuator/health', '/actuator/metrics', '王强', 'prod', '{"team":"pay","language":"go"}'::jsonb,   'DOWN',     NOW(), NOW(), NOW(), 't-xinghai', 4),
-    ('svc-order-db','order-db',        'http://order-db:8080',        '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"dba","language":"sql"}'::jsonb,  'DEGRADED', NOW(), NOW(), NOW(), 't-xinghai', 2)
+    ('svc-order-db','order-db',        'http://order-db:8080',        '/actuator/health', '/actuator/metrics', '张伟', 'prod', '{"team":"dba","language":"sql"}'::jsonb,  'UNREACHABLE', NOW(), NOW(), NOW(), 't-xinghai', 2)
 ON CONFLICT DO NOTHING;
 
 -- ------------------------------------------------------------

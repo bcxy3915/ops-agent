@@ -18,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.net.SocketException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -110,6 +112,20 @@ class ServiceHealthCheckerTest {
 
         assertThat(status).isEqualTo("DOWN");
         verify(serviceManager).updateStatus("id-svc-a", "DOWN");
+    }
+
+    @Test
+    @DisplayName("checkNow：连接不可达/超时返回 UNREACHABLE")
+    void checkNow_unreachable() {
+        when(serviceRegistry.getByName("svc-a")).thenReturn(info("svc-a"));
+        when(serviceManager.findByName("svc-a")).thenReturn(Optional.of(entity("svc-a")));
+        server.expect(requestTo("http://svc-a:8080/actuator/health"))
+                .andRespond(withException(new SocketException("Connection refused")));
+
+        String status = checker.checkNow("svc-a");
+
+        assertThat(status).isEqualTo("UNREACHABLE");
+        verify(serviceManager).updateStatus("id-svc-a", "UNREACHABLE");
     }
 
     @Test

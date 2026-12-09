@@ -11,7 +11,7 @@
 .\mvnw.cmd clean test
 ```
 
-- 当前基线：1369 用例，Failures 0 / Errors 0 / Skipped 0，BUILD SUCCESS。
+- 当前基线：1371 用例，Failures 0 / Errors 0 / Skipped 0，BUILD SUCCESS。
 - 单个测试类：`.\mvnw.cmd "-Dtest=XxxTest" test`（PowerShell 下 `-Dtest` 参数须加引号）。
 
 ### 前端（目录 `ops-agent-frontend`）
@@ -61,7 +61,7 @@ npm run build
 - Controller 层未授权 / 越权的端到端 401 / 403 集成断言：当前由 Security 过滤链 + `@PreAuthorize` 保证，拒绝响应由 EntryPoint / AccessDeniedHandler 单测覆盖，完整安全链路集成验证待补。
 - 告警触发受控诊断任务与告警事件在前端视图的跳转关联已打通（告警详情按事件 ID 关联受控任务，展示结论 / 步骤时间线 / 证据引用 / 不足原因）；受控任务与告警事件在真实中间件环境下的端到端联调、慢模型诊断不阻塞基础通知的端到端链路待验收。
 - 容器化（CONTAINER）与云服务器（CLOUD）部署通道未接入；当前仅本机 LOCAL 通道在本机真实环境验收过。
-- 服务健康检查的 UNREACHABLE（连接不可达 / 超时）分支无单测（MockRestResponseCreators.withException 仅接受 IOException，无法模拟 ResourceAccessException）；探针 / 巡检 / 指标 / 日志真实绑定源的部分失败、证据缺口展示依赖测试环境，本地仅单测覆盖状态归一与聚合规则。
+- 服务健康检查的 UNREACHABLE（连接不可达 / 超时）分支已有单测（`SocketException` 经框架包装为 `ResourceAccessException`，断言归 UNREACHABLE）；探针 / 巡检 / 指标 / 日志真实绑定源的部分失败、证据缺口展示仍依赖测试环境，本地仅单测覆盖状态归一与聚合规则。诊断与排障报告视图已在本地真实环境端到端核验：基线巡检证据 AVAILABLE、指标窗口缺口 UNAVAILABLE，不可用证据落 `TOOL_EXECUTION_FAILED` 错误码标签；告警详情在真实告警事件下的渲染尚待测试环境（本地种子无告警规则与事件）。
 
 ## 4. 验收门对照
 

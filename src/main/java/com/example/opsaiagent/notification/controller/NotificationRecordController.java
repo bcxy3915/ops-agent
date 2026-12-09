@@ -20,12 +20,13 @@ import java.util.List;
 
 /**
  * 通知发送记录查询接口（T10）
+ *
+ * 记录查看属只读能力，使用 notification:read；渠道增删改仍归 notification:manage。
  */
 @Tag(name = "通知记录", description = "通知发送记录查询")
 @RestController
 @RequestMapping("/api/notifications/records")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('notification:manage')")
 public class NotificationRecordController {
 
     private final NotificationRecordMapper recordMapper;
@@ -33,6 +34,7 @@ public class NotificationRecordController {
 
     @Operation(summary = "查询通知发送记录", description = "可按状态 / 渠道 / 告警事件过滤")
     @GetMapping
+    @PreAuthorize("hasAuthority('notification:read')")
     public ApiResponse<List<NotificationRecordResponse>> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long channelId,

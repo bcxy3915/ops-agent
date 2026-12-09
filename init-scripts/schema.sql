@@ -252,7 +252,7 @@ COMMENT ON COLUMN ops_service.owner IS '负责人';
 COMMENT ON COLUMN ops_service.env IS '环境';
 COMMENT ON COLUMN ops_service.tags IS '标签（JSON）';
 COMMENT ON COLUMN ops_service.auth_token IS '认证令牌';
-COMMENT ON COLUMN ops_service.status IS '服务健康状态：UP/DOWN/DEGRADED/UNKNOWN';
+COMMENT ON COLUMN ops_service.status IS '服务健康状态：UP/DOWN/UNREACHABLE/UNKNOWN';
 COMMENT ON COLUMN ops_service.last_checked_at IS '最近检查时间';
 COMMENT ON COLUMN ops_service.registered_at IS '注册时间';
 COMMENT ON COLUMN ops_service.updated_at IS '更新时间';

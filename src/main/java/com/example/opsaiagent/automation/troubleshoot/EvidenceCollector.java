@@ -9,6 +9,7 @@ import com.example.opsaiagent.inspection.service.BusinessProbeService;
 import com.example.opsaiagent.inspection.service.InspectionLogService;
 import com.example.opsaiagent.inspection.service.InspectionMetricWindowService;
 import com.example.opsaiagent.inspection.service.SqlLogAnalyzer;
+import com.example.opsaiagent.rbac.context.RbacContextSnapshot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -121,10 +122,14 @@ public class EvidenceCollector {
         }
         List<Collected> results = new ArrayList<>();
         if (tasks.isEmpty()) return results;
+        // 取证在虚拟线程并行扇出，提交线程先捕获租户 / 部门 / 用户上下文，子线程恢复后再做鉴权与采集，
+        // 避免 ThreadLocal 上下文跨线程丢失导致可见性校验误判为无身份。
+        RbacContextSnapshot snapshot = RbacContextSnapshot.capture();
         long waitMs = Math.max(1, Math.min(remainingBudgetMs, 120_000));
         try {
             List<CompletableFuture<Collected>> futures = tasks.stream()
-                    .map(task -> CompletableFuture.supplyAsync(() -> collectWithPermit(task, ids), forensicExecutor))
+                    .map(task -> CompletableFuture.supplyAsync(
+                            withContext(snapshot, () -> collectWithPermit(task, ids)), forensicExecutor))
                     .toList();
             CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
                     .get(waitMs, TimeUnit.MILLISECONDS);
@@ -162,6 +167,27 @@ public class EvidenceCollector {
     }
 
     /**
+     * 在恢复的身份上下文里执行取证 Supplier。虚拟线程不继承 ThreadLocal，提交时捕获的快照
+     * 在子线程还原，保证可见性校验拿到租户 / 部门 / 用户身份。
+     * @param snapshot 提交线程捕获的上下文快照
+     * @param supplier 取证动作
+     * @param <T> 返回类型
+     * @return 取证结果
+     */
+    private <T> Supplier<T> withContext(RbacContextSnapshot snapshot, Supplier<T> supplier) {
+        return () -> {
+            try {
+                return snapshot.call(supplier::get);
+            } catch (Exception failure) {
+                if (failure instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw new IllegalStateException(failure);
+            }
+        };
+    }
+
+    /**
      * 获取并发许可后采集；许可获取被中断时记为缺口证据，不抛出中断终止其他专家。
      * @param task 取证任务
      * @param ids 证据 ID 计数器
@@ -192,6 +218,8 @@ public class EvidenceCollector {
             return new Collected(task.agent(), task.action(), task.argument(), false,
                     buildEvidence(evidenceId, task.action(), task.agent(), collectedAt, result));
         } catch (Exception failure) {
+            log.warn("取证任务执行失败，记为缺口证据：agent={} action={} 异常={}",
+                    task.agent(), task.action(), failure.getClass().getSimpleName());
             return unavailable(task, ids, "TOOL_EXECUTION_FAILED");
         }
     }

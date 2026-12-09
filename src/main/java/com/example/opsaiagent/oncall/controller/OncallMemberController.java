@@ -24,13 +24,13 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/oncall/members")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('oncall:manage')")
 public class OncallMemberController {
 
     private final OncallMemberService oncallService;
 
-    @Operation(summary = "查询值班人列表", description = "可按角色 PRIMARY/BACKUP 筛选。所有角色可访问")
+    @Operation(summary = "查询值班人列表", description = "可按角色 PRIMARY/BACKUP 筛选。需 service:read")
     @GetMapping
+    @PreAuthorize("hasAuthority('service:read')")
     public ApiResponse<List<OncallMemberResponse>> list(
             @RequestParam(required = false) String dutyRole) {
         return ApiResponse.success(oncallService.list(dutyRole));
@@ -39,6 +39,7 @@ public class OncallMemberController {
     @Operation(summary = "添加值班人", description = "同用户+角色幂等。需 oncall:manage")
     @AuditLog(operation = "ADD_ONCALL_MEMBER", description = "添加值班人")
     @PostMapping
+    @PreAuthorize("hasAuthority('oncall:manage')")
     public ApiResponse<OncallMemberResponse> add(@Valid @RequestBody OncallMemberCreateRequest request) {
         return ApiResponse.success(oncallService.add(request));
     }
@@ -46,6 +47,7 @@ public class OncallMemberController {
     @Operation(summary = "移除值班人", description = "需 oncall:manage")
     @AuditLog(operation = "REMOVE_ONCALL_MEMBER", description = "移除值班人")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('oncall:manage')")
     public ApiResponse<Map<String, String>> remove(@PathVariable Long id) {
         oncallService.remove(id);
         return ApiResponse.success(Map.of("deleted", String.valueOf(id)));

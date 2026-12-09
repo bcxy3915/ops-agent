@@ -19,7 +19,7 @@
 | 接口归属 | 后端 `AgentTaskController` 位于 `/api/agent-tasks`，前端 `agent-tasks.js` 使用相对路径 `/agent-tasks` | 确认 Axios baseURL 与后端 `/api` 前缀拼接一致，无双重前缀或缺前缀 |
 | 任务状态 | 后端 `TaskStatus` 全集 PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/NEEDS_MANUAL/UNKNOWN；前端 `diagnosis-format.js` 字典已补齐 CANCELED/UNKNOWN，终态集合与后端一致 | 已对齐；后续若新增状态须同步后端枚举、前端字典与 schema 注释 |
 | 任务类型 | 后端枚举 INSPECTION/DIAGNOSIS/TROUBLESHOOT，证据类型 INSPECTION_REPORT/DIAGNOSIS_REPORT/TROUBLESHOOT_REPORT；MySQL schema 三处注释已更新为完整枚举，前端标签映射一致 | 已对齐；列表筛选与 DTO 字段端到端联调记录待补 |
-| 证据字段 | 证据表保存结构化脱敏 JSON；证据载体已统一 status（AVAILABLE/PARTIAL/UNAVAILABLE/UNKNOWN）、errorCode、healthStatus 三字段，部分失败归一为 PARTIAL，缺口证据 UNAVAILABLE 并落 errorCode；前端抽屉按步骤展示证据引用与观察状态 / 错误码标签 | 核对探针 / 日志 / 指标 / 巡检真实绑定源在部分失败、日志不可用、采样缺失场景下的字段结构与前端展示 |
+| 证据字段 | 证据表保存结构化脱敏 JSON；证据载体已统一 status（AVAILABLE/PARTIAL/UNAVAILABLE/UNKNOWN）、errorCode、healthStatus 三字段，部分失败归一为 PARTIAL，缺口证据 UNAVAILABLE 并落 errorCode；前端抽屉按步骤展示证据引用、观察状态、健康结论与可读原因码标签。本地闭环已核验诊断 / 排障两条链路：日志 AVAILABLE/READ_COMPLETED，探针 PARTIAL/INSUFFICIENT_EVIDENCE/REQUEST_FAILED，指标窗口缺口 UNAVAILABLE，基线巡检 AVAILABLE；取证并行上下文已随快照传播到虚拟线程子线程 | 待测试环境核对：真实业务日志目录 / GET 探针 / 指标 / 巡检绑定源在部分失败、日志不可用、采样缺失场景下的字段结构与前端展示；告警详情在真实告警事件下的渲染（本地种子无告警规则与事件） |
 | 取消/刷新 | 诊断 / 排障 / 巡检已改为后台异步：提交返回运行中快照，后台线程池编排，事件总线推送 + SSE 端点，前端轮询终态；排障侧已落地租约归属与续期、租约超时扫描兜底、启动兜底回收、在途取消请求协同停止；排障 / 诊断编排均接 Supervisor 能力域选路，取证并行扇出走共享虚拟线程执行器加并发上限；多轮编排间隙续期、同服务近序终态结论证据回灌已落地；告警 FIRING 自动创建受控诊断任务并去重移交后台；告警详情按事件 ID 关联受控任务，展示结论、步骤时间线、证据引用与不足原因 | 待补：在途模型 / 工具调用的硬中断撤销与"不可撤销"提示；多实例跨实例推送（当前总线为单实例内存实现）；受控任务与告警事件在真实中间件环境的端到端跳转联调 |
 
 ## 2b. 受控执行对接待确认（M2）
@@ -37,9 +37,9 @@
 ## 3. 数据脚本与初始化
 
 - 已核对 `init-scripts/mysql/schema.sql` 包含 `ops_agent_task`、`ops_agent_step`、`ops_agent_evidence`、`ops_agent_recommendation`、`ops_agent_execution`、`ops_agent_execution_step` 各表；迁移脚本仅用于已有环境补齐。
-- 已核对 `init-scripts/mysql/seed.sql`：后端用到的权限码（tenant/dept/user/knowledge/service/alert/diagnosis/recommendation/execution/notification/maintenance/oncall/audit 各子项）均被 seed 覆盖；演示服务数据字段与表结构对齐。seed 含 `tenant:config` 但后端未直接使用，保留无害。
+- 已核对 `init-scripts/mysql/seed.sql`：后端用到的权限码（tenant/dept/user/knowledge/service/alert/diagnosis/recommendation/execution/notification/maintenance/oncall/audit 各子项）均被 seed 覆盖；通知模块细分只读点 `notification:read`（发送记录只读），渠道配置含敏感凭据，列表与增删改、测试发送均限 `notification:manage`；演示服务数据字段与表结构对齐。seed 含 `tenant:config` 但后端未直接使用，保留无害。
 - 已核对：ES 索引模板 / 读写别名 / 向量维度（1024）/ 分词器（standard）与 `application.yml` embedding、vector-store 配置一致；`ES_READ_INDEX` / `ES_WRITE_INDEX` 与模板别名对应。
-- 已确认根目录 `init-scripts/schema.sql`、`init-scripts/seed.sql` 为 legacy PG 遗留；MySQL Compose 只挂载 `init-scripts/mysql/`，根 PG 脚本未被 MySQL 初始化或应用数据源引用。该 legacy 脚本中服务状态仍保留旧 DEGRADED 注释 / 种子值，归档或迁移到 PG 方案时需一并对齐为 UP/DOWN/UNREACHABLE/UNKNOWN。
+- 已确认根目录 `init-scripts/schema.sql`、`init-scripts/seed.sql` 为 legacy PG 遗留；MySQL Compose 只挂载 `init-scripts/mysql/`，根 PG 脚本未被 MySQL 初始化或应用数据源引用。该 legacy 脚本的服务状态枚举已一并对齐为 UP/DOWN/UNREACHABLE/UNKNOWN；其余 PG + pgvector 结构仍待后续评估是否归档。
 - 已核对：`.env.example` 变量与 `application.yml` 占位符、Compose 环境变量命名一致；应用不会自动读取 Compose `.env`。
 
 ## 4. 前端页面与权限
@@ -51,7 +51,7 @@
 
 ## 5. 测试与验收缺口
 
-2026-12-09 已运行本地回归：后端 `clean test` 全量 1369 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 89 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。完整命令、*IT 启用方式与已知限制见 [最小验收记录](./acceptance-checklist.md)。
+2026-12-09 已运行本地回归：后端 `clean test` 全量 1371 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 89 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。完整命令、*IT 启用方式与已知限制见 [最小验收记录](./acceptance-checklist.md)。
 
 以下事项仍未通过真实中间件或外部模型验收，不能用本地 Mock 结果替代端到端结论：
 
