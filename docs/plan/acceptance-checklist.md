@@ -11,7 +11,7 @@
 .\mvnw.cmd clean test
 ```
 
-- 当前基线：1349 用例，Failures 0 / Errors 0 / Skipped 0，BUILD SUCCESS。
+- 当前基线：1361 用例，Failures 0 / Errors 0 / Skipped 0，BUILD SUCCESS。
 - 单个测试类：`.\mvnw.cmd "-Dtest=XxxTest" test`（PowerShell 下 `-Dtest` 参数须加引号）。
 
 ### 前端（目录 `ops-agent-frontend`）
@@ -21,7 +21,7 @@ npm test
 npm run build
 ```
 
-- 当前基线：10 个测试文件 83 用例全过；生产构建通过（仅既有 chunk >500kB 体积警告）。
+- 当前基线：10 个测试文件 85 用例全过；生产构建通过（仅既有 chunk >500kB 体积警告）。
 
 ## 2. 真实中间件集成测试（*IT，默认不随 `test` 运行）
 
@@ -59,6 +59,7 @@ npm run build
 - 多实例并发一致性：任务租约、事件总线为单实例内存实现，不跨实例推送；多实例归属与并发回写未做集群验证。
 - 在途外部动作硬中断撤销：已发出的模型 / 工具调用不保证撤回，取消仅在步骤间隙协同停止。
 - Controller 层未授权 / 越权的端到端 401 / 403 集成断言：当前由 Security 过滤链 + `@PreAuthorize` 保证，拒绝响应由 EntryPoint / AccessDeniedHandler 单测覆盖，完整安全链路集成验证待补。
+- 告警触发受控诊断任务与告警事件在前端视图的跳转关联已打通（告警详情按事件 ID 关联受控任务，展示结论 / 步骤时间线 / 证据引用 / 不足原因）；受控任务与告警事件在真实中间件环境下的端到端联调、慢模型诊断不阻塞基础通知的端到端链路待验收。
 - 容器化（CONTAINER）与云服务器（CLOUD）部署通道未接入；当前仅本机 LOCAL 通道在本机真实环境验收过。
 
 ## 4. 验收门对照

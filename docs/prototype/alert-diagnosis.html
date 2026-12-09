@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>告警诊断关联 · Ops Agent</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  .page-body{padding:20px 24px 32px;max-width:1160px;margin:0 auto}
+  .back-link{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--text-secondary);cursor:pointer;margin-bottom:14px}
+  .back-link:hover{color:var(--primary)}
+  .scenario-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1px dashed #c7d4ec;border-radius:10px;padding:12px 16px;margin-bottom:18px}
+  .scenario-bar label{font-size:12px;color:var(--text-muted)}
+  .scenario-bar select{border:1px solid var(--border);border-radius:7px;padding:5px 8px;color:var(--text)}
+  /* 告警摘要 */
+  .alert-head{border:1px solid var(--border);border-radius:12px;padding:18px 20px;background:var(--card-bg);box-shadow:var(--card-shadow);margin-bottom:16px}
+  .alert-head-title{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .alert-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--text-muted);margin-top:8px}
+  .alert-meta b{color:var(--text-secondary)}
+  .flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:14px}
+  .flow-node{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary)}
+  .flow-dot{width:22px;height:22px;border-radius:50%;background:var(--success-bg);color:var(--success);display:grid;place-items:center;font-size:12px;font-weight:700}
+  .flow-node.active .flow-dot{background:linear-gradient(135deg,#2563EB,#1E40AF);color:#fff}
+  .flow-line{flex:0 0 24px;height:2px;background:#C7F0DE}
+  /* 任务卡片 */
+  .task-card{border:1px solid var(--border);border-radius:12px;background:var(--card-bg);box-shadow:var(--card-shadow);overflow:hidden;margin-bottom:16px}
+  .task-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border-light)}
+  .task-hd-title{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .task-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px 20px;background:#fafcff}
+  .task-meta label{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
+  .task-meta .v{font-size:13.5px;font-weight:600;color:var(--text-primary)}
+  .task-bd{padding:18px 20px}
+  .section-title{font-size:14px;font-weight:600;margin:20px 0 12px}
+  .section-title small{font-size:12px;font-weight:400;color:var(--text-muted);margin-left:8px}
+  .summary-card{border:1px solid var(--border);border-radius:10px;padding:17px 19px;background:#fafbfe}
+  .summary-card p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+  .conf-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .limit{color:var(--text-secondary);font-size:12.5px;line-height:1.7}
+  .reco{border:1px solid #FDE68A;background:#FFFBEB;border-radius:10px;padding:15px 17px;margin-top:12px}
+  .reco h4{font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .reco p{font-size:13px;color:#7A5B17}
+  /* 步骤时间线 */
+  .steps{list-style:none;margin:0;padding:0}
+  .steps li{display:flex;gap:14px;padding:0 0 18px}
+  .steps li:last-child{padding-bottom:0}
+  .step-symbol{flex-shrink:0;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--success-bg);color:var(--success);font-size:12px;font-weight:700}
+  .step-symbol.failed{color:var(--warning);background:var(--warning-bg)}
+  .step-symbol.running{color:var(--primary);background:var(--primary-light)}
+  .steps li>div{flex:1}
+  .step-name{font-size:13.5px;font-weight:600}
+  .step-meta{font-size:12px;color:var(--text-muted);margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+  .step-err{color:var(--danger);font-size:12px}
+  .step-ev{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+  .e-ref{border:0;padding:2px 8px;color:var(--primary);font-size:12px;background:#edf2fc;border-radius:4px;cursor:pointer}
+  /* 证据详情 */
+  .ev{border:1px solid var(--border);border-radius:8px;margin:10px 0;overflow:hidden}
+  .ev summary{padding:13px 15px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+  .ev-content{padding:0 16px 14px;font-size:12px;color:#526075}
+  .ev pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f8fc;padding:12px;border-radius:5px;font:12px/1.7 Consolas,monospace;margin:0}
+  .empty{border:1px dashed var(--border);border-radius:10px;padding:34px 20px;text-align:center;color:var(--text-muted);font-size:13px}
+  .empty .icon{font-size:26px;margin-bottom:8px}
+  .note{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:11px 14px;color:#48618b;font-size:12.5px;margin:16px 0}
+  @media(max-width:700px){.task-meta{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-page-id="alerts">
+<div id="app-root">
+  <main id="main-root">
+  <div class="page">
+    <header class="page-header">
+      <h2>告警诊断关联 <span class="page-sub">受控诊断任务 · 步骤时间线与证据引用</span></h2>
+      <div class="header-actions">
+        <a class="btn btn-sm" href="alerts.html">← 返回告警中心</a>
+      </div>
+    </header>
+    <div class="page-body">
+      <div class="scenario-bar">
+        <label for="scenario">演示场景</label>
+        <select id="scenario">
+          <option value="sufficient">证据充分 · 结论明确，建议待审核</option>
+          <option value="insufficient">证据不足 · 转人工排查</option>
+          <option value="running">诊断中 · 步骤进行中</option>
+          <option value="none">无受控任务 · 仅有轻量诊断记录</option>
+        </select>
+        <span class="muted" style="font-size:12px">示例数据，未连接真实服务与模型</span>
+      </div>
+
+      <!-- 告警事件摘要 -->
+      <div class="alert-head">
+        <div class="alert-head-title">
+          payment-gateway 5xx 错误率突增
+          <span class="tag tag-danger">FIRING</span>
+          <span class="tag tag-teal">AI 已诊断</span>
+        </div>
+        <div class="alert-meta">
+          <span>规则：<b>5xx 错误率</b></span>
+          <span>服务：<b>payment-gateway</b></span>
+          <span>指标：<b>http_5xx_rate</b></span>
+          <span>阈值：<b>&gt; 5% 持续 60s</b></span>
+          <span>当前值：<b>12.4%</b></span>
+          <span>触发：<b>今天 10:02:11</b></span>
+        </div>
+        <div class="flow">
+          <div class="flow-node active"><span class="flow-dot">✓</span>告警</div>
+          <span class="flow-line"></span>
+          <div class="flow-node active"><span class="flow-dot">✓</span>快照</div>
+          <span class="flow-line"></span>
+          <div class="flow-node active"><span class="flow-dot">✓</span>受控诊断</div>
+          <span class="flow-line"></span>
+          <div class="flow-node"><span class="flow-dot">…</span>处置</div>
+          <span class="flow-line"></span>
+          <div class="flow-node"><span class="flow-dot">…</span>恢复</div>
+        </div>
+      </div>
+
+      <!-- 受控诊断任务（按场景渲染） -->
+      <div id="taskArea"></div>
+
+      <div class="note">
+        受控诊断任务由告警 FIRING 后后台自动创建，按指标 / 日志 / 探针分步取证并归纳结论；同服务已有执行中诊断任务时去重，未登记服务不建任务。诊断与建议仅供决策参考，处置前需人工确认，系统不会自动重启、部署或修复服务。
+      </div>
+    </div>
+  </div>
+  </main>
+</div>
+<script>window.__SHELL__='admin'; window.__PAGE_KEY__='alerts';</script>
+<script src="app.js"></script>
+<script>
+// 全部为原型演示数据：不调用后端、不模拟真实模型推理。
+const SCENARIOS = {
+  sufficient: {
+    state: 'SUCCEEDED', stateTag: 'tag-success', stateLabel: '执行完成',
+    strength: 'SUFFICIENT', strengthTag: 'tag-success', strengthLabel: '证据充分',
+    taskId: 'TS-20261209-018', requestedBy: 'system', startedAt: '10:02:14', completedAt: '10:05:47',
+    summary: '支付网关 5xx 集中在下单回调链路：订单回调接口 P99 达 2.4s，慢 SQL 指纹 select * from t_payment_order where out_trade_no = ? 执行 47 次、平均耗时 2.3s 全部超过慢 SQL 阈值，与超时时间窗吻合；缺少 out_trade_no 索引导致全表扫描。',
+    limit: '局限：未复现执行计划，全表扫描结论基于慢 SQL 统计与表结构推断；仅覆盖已绑定数据源，不表示所有业务路径均已验证。',
+    reason: '停止原因：CONCLUDED · 证据充分，形成结论。',
+    reco: '建议为 t_payment_order.out_trade_no 添加索引，并复核回调查询的分页与过滤条件；在测试环境验证执行计划后再上线。建议需人工审核，系统不会自动执行。',
+    steps: [
+      { no: 1, skill: '初始服务巡检', status: 'SUCCEEDED', startedAt: '10:02:14', completedAt: '10:02:31', err: '', ev: 'e0', evName: '基线巡检' },
+      { no: 2, skill: '指标时间窗对比', status: 'SUCCEEDED', startedAt: '10:02:31', completedAt: '10:03:05', err: '', ev: 'e1', evName: '指标窗口' },
+      { no: 3, skill: '绑定错误日志', status: 'SUCCEEDED', startedAt: '10:03:05', completedAt: '10:03:52', err: '', ev: 'e2', evName: '错误日志' },
+      { no: 4, skill: 'SQL 指纹分析', status: 'SUCCEEDED', startedAt: '10:03:52', completedAt: '10:04:40', err: '', ev: 'e3', evName: 'SQL 指纹' },
+      { no: 5, skill: '业务探针核验', status: 'SUCCEEDED', startedAt: '10:04:40', completedAt: '10:05:47', err: '', ev: 'e4', evName: '业务探针' }
+    ],
+    evidence: [
+      { id: 'e0', type: 'INSPECTION_REPORT', name: '基线巡检', at: '10:02:31', body: 'health: UP\ncallbackP99Baseline: 180ms\ncallbackP99Current: 2400ms\nstatus: ANOMALY_DETECTED' },
+      { id: 'e1', type: 'METRIC_WINDOW', name: '指标窗口', at: '10:03:05', body: 'metric: http_5xx_rate\nwindow: 10:02—10:07\ncurrent: 12.4%\nbaseline: 1.1%\nstatus: ABOVE_BASELINE' },
+      { id: 'e2', type: 'LOGS', name: '错误日志', at: '10:03:52', body: '10:02:40 WARN  getConnection timeout after 30000ms\n10:02:42 WARN  getConnection timeout after 30000ms\n…(共 12 条，与慢 SQL 时间窗吻合，已脱敏)' },
+      { id: 'e3', type: 'METRIC_WINDOW', name: 'SQL 指纹', at: '10:04:40', body: 'fingerprint: select * from t_payment_order where out_trade_no = ?\nexecutions: 47\navgDurationMs: 2300\nmaxDurationMs: 3100\nslow: true\nerror: 0' },
+      { id: 'e4', type: 'BUSINESS_PROBE', name: '业务探针', at: '10:05:47', body: 'probe: callbackHealth\nresult: 200 · 320ms\norderCreate: 200 · 410ms\nstatus: PARTIAL · 回调链路响应偏慢' }
+    ]
+  },
+  insufficient: {
+    state: 'NEEDS_MANUAL', stateTag: 'tag-warning', stateLabel: '需人工处理',
+    strength: 'INSUFFICIENT', strengthTag: 'tag-warning', strengthLabel: '证据不足',
+    taskId: 'TS-20261209-019', requestedBy: 'system', startedAt: '10:02:14', completedAt: '10:06:02',
+    summary: '已观察到接口 P99 上升与零星超时，但 SQL 日志源不可读、错误日志窗口存在缺口，无法区分慢查询、连接泄漏或依赖阻塞。',
+    limit: '局限：SQL 日志源未绑定；错误日志仅截取到部分窗口；指标采样存在延迟。结论仅覆盖已观测数据源，不推断业务完全健康或故障根因。',
+    reason: '停止原因：INSUFFICIENT_EVIDENCE · 证据不足，禁止臆断根因，转人工排查。',
+    reco: '建议人工核对：① SQL 日志源绑定与权限；② 回调接口连接池等待与超时配置；③ 下游支付渠道依赖可用性。补充取证后可重新发起诊断。',
+    steps: [
+      { no: 1, skill: '初始服务巡检', status: 'SUCCEEDED', startedAt: '10:02:14', completedAt: '10:02:31', err: '', ev: 'e0', evName: '基线巡检' },
+      { no: 2, skill: '指标时间窗对比', status: 'SUCCEEDED', startedAt: '10:02:31', completedAt: '10:03:10', err: '', ev: 'e1', evName: '指标窗口' },
+      { no: 3, skill: '绑定错误日志', status: 'FAILED', startedAt: '10:03:10', completedAt: '10:03:48', err: 'LOG_SOURCE_UNAVAILABLE', ev: 'e2', evName: '错误日志' },
+      { no: 4, skill: 'SQL 指纹分析', status: 'FAILED', startedAt: '10:03:48', completedAt: '10:04:20', err: 'LOG_SOURCE_NOT_BOUND', ev: 'e3', evName: 'SQL 指纹' }
+    ],
+    evidence: [
+      { id: 'e0', type: 'INSPECTION_REPORT', name: '基线巡检', at: '10:02:31', body: 'health: UP\ncallbackP99Current: 890ms\nstatus: ABNORMAL_DETECTED' },
+      { id: 'e1', type: 'METRIC_WINDOW', name: '指标窗口', at: '10:03:10', body: 'metric: http_5xx_rate\nwindow: 10:02—10:07\ncurrent: 6.2%\nbaseline: 1.1%\nstatus: ABOVE_BASELINE' },
+      { id: 'e2', type: 'LOGS', name: '错误日志', at: '10:03:48', body: 'status: UNAVAILABLE\nreason: LOG_SOURCE_UNAVAILABLE\ndetail: 错误日志源连接超时，未截取到完整窗口' },
+      { id: 'e3', type: 'METRIC_WINDOW', name: 'SQL 指纹', at: '10:04:20', body: 'status: UNAVAILABLE\nreason: LOG_SOURCE_NOT_BOUND\ndetail: SQL 日志源未绑定，无法聚合指纹' }
+    ]
+  },
+  running: {
+    state: 'RUNNING', stateTag: 'tag-info', stateLabel: '诊断中',
+    strength: 'PARTIAL', strengthTag: 'tag-warning', strengthLabel: '部分证据',
+    taskId: 'TS-20261209-020', requestedBy: 'system', startedAt: '10:02:14', completedAt: '—',
+    summary: '任务仍在执行，完整步骤和报告尚未生成。已采集健康基线与部分指标窗口，后续按观测反馈继续补充日志与探针取证。',
+    limit: '局限：结论与证据随步骤推进逐步补充；当前不代表最终诊断结果。',
+    reason: '停止原因：任务进行中，等待后续步骤完成。',
+    reco: '建议待任务完成后查看完整结论；关闭此面板不会停止后台任务。',
+    steps: [
+      { no: 1, skill: '初始服务巡检', status: 'SUCCEEDED', startedAt: '10:02:14', completedAt: '10:02:31', err: '', ev: 'e0', evName: '基线巡检' },
+      { no: 2, skill: '指标时间窗对比', status: 'SUCCEEDED', startedAt: '10:02:31', completedAt: '10:03:05', err: '', ev: 'e1', evName: '指标窗口' },
+      { no: 3, skill: '绑定错误日志', status: 'RUNNING', startedAt: '10:03:05', completedAt: '', err: '', ev: '', evName: '' },
+      { no: 4, skill: 'SQL 指纹分析', status: 'PENDING', startedAt: '', completedAt: '', err: '', ev: '', evName: '' }
+    ],
+    evidence: [
+      { id: 'e0', type: 'INSPECTION_REPORT', name: '基线巡检', at: '10:02:31', body: 'health: UP\ncallbackP99Current: 2400ms\nstatus: ANOMALY_DETECTED' },
+      { id: 'e1', type: 'METRIC_WINDOW', name: '指标窗口', at: '10:03:05', body: 'metric: http_5xx_rate\nwindow: 10:02—10:07\ncurrent: 10.8%\nstatus: ABOVE_BASELINE' }
+    ]
+  },
+  none: null
+};
+
+const STEP_TAG = { SUCCEEDED: ['step-symbol', '✓'], FAILED: ['step-symbol failed', '!'], RUNNING: ['step-symbol running', '…'], PENDING: ['step-symbol', '·'] };
+const $ = id => document.getElementById(id);
+
+function evidenceRef(step) {
+  if (!step.ev) return '';
+  return `<span class="step-ev"><button class="e-ref" onclick="locate('${step.ev}')">${step.ev}</button></span>`;
+}
+
+function renderScenario() {
+  const s = SCENARIOS[$('scenario').value];
+  const area = $('taskArea');
+  if (!s) {
+    area.innerHTML = `
+      <div class="task-card">
+        <div class="task-hd"><div class="task-hd-title">受控诊断任务 <span class="tag tag-muted">未创建</span></div></div>
+        <div class="task-bd">
+          <div class="empty"><div class="icon">◌</div>本次告警未创建受控诊断任务，当前仅有基于快照的轻量 LLM 诊断记录（diagnosis_record）。<br>受控诊断由告警 FIRING 后按已登记服务自动触发；服务未登记或已有执行中任务时不重复创建。</div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const stepsHtml = s.steps.map(st => {
+    const [cls, dot] = STEP_TAG[st.status] || STEP_TAG.PENDING;
+    const time = st.startedAt ? `${st.startedAt}${st.completedAt ? ' → ' + st.completedAt : ' → 进行中'}` : '等待开始';
+    const err = st.err ? `<span class="step-err">失败码 ${st.err}</span>` : '';
+    return `<li>
+      <span class="${cls}">${dot}</span>
+      <div>
+        <div class="step-name">${st.no}. ${st.skill}</div>
+        <div class="step-meta"><span>${time}</span>${err}</div>
+        ${evidenceRef(st)}
+      </div>
+    </li>`;
+  }).join('');
+
+  const evidenceHtml = s.evidence.map(ev => `
+    <details class="ev" id="${ev.id}">
+      <summary><span class="tag tag-info">${ev.id}</span> ${ev.name} <span class="muted" style="font-size:12px">· ${ev.type} · ${ev.at}</span></summary>
+      <div class="ev-content"><pre>${ev.body}</pre></div>
+    </details>`).join('');
+
+  area.innerHTML = `
+    <div class="task-card">
+      <div class="task-hd">
+        <div class="task-hd-title">受控诊断任务 <span class="tag ${s.stateTag}">${s.stateLabel}</span> <span class="tag ${s.strengthTag}">${s.strengthLabel}</span></div>
+        <span class="muted" style="font-size:12px">任务 ${s.taskId}</span>
+      </div>
+      <div class="task-meta">
+        <div><label>发起人</label><div class="v">${s.requestedBy}</div></div>
+        <div><label>开始时间</label><div class="v">${s.startedAt}</div></div>
+        <div><label>完成时间</label><div class="v">${s.completedAt}</div></div>
+        <div><label>取证范围</label><div class="v">只读 · 指标 / 日志 / 探针</div></div>
+      </div>
+      <div class="task-bd">
+        <div class="section-title">诊断结论</div>
+        <div class="summary-card">
+          <div class="conf-row"><span class="tag ${s.strengthTag}">${s.strengthLabel}</span></div>
+          <p>${s.summary}</p>
+          <p class="limit">${s.limit}</p>
+          <p class="limit">${s.reason}</p>
+        </div>
+        <div class="reco">
+          <h4><span class="tag tag-warning">人工建议</span> 需审核，不自动执行</h4>
+          <p>${s.reco}</p>
+        </div>
+        <div class="section-title">取证步骤 <small>按执行顺序 · 含状态、起止时间与失败码</small></div>
+        <ol class="steps">${stepsHtml}</ol>
+        <div class="section-title">证据详情 <small>报告结论 + 步骤级工具证据</small></div>
+        ${evidenceHtml || '<p class="muted">暂无可展示的证据。</p>'}
+      </div>
+    </div>`;
+}
+
+function locate(id) {
+  const target = $(id);
+  if (!target) return;
+  target.open = true;
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+$('scenario').addEventListener('change', renderScenario);
+renderScenario();
+</script>
+</body>
+</html>

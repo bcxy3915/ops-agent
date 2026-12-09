@@ -70,7 +70,7 @@ public class AutonomousDiagnosisService {
             log.info("告警自动诊断：服务 {} 已有执行中诊断任务，跳过重复触发（事件 {}）", serviceName, sourceEventId);
             return;
         }
-        AgentTaskEntity task = persistence.beginDiagnosis(service, tenantId, "system");
+        AgentTaskEntity task = persistence.beginDiagnosis(service, tenantId, "system", sourceEventId);
         runner.submit(task);
         log.info("告警自动诊断：已创建受控诊断任务 {}，服务 {}（事件 {}）", task.getId(), serviceName, sourceEventId);
     }

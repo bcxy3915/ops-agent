@@ -164,4 +164,47 @@ class AgentTaskQueryServiceTest {
         assertThatThrownBy(() -> service.list("svc", 51)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(tasks, inspection);
     }
+
+    /**
+     * 告警事件 ID 为空时不查库，返回空列表。
+     * 无入参。
+     * @return 无返回值
+     */
+    @Test
+    void blankAlertEventIdReturnsEmptyWithoutQuery() {
+        assertThat(service.listByAlertEvent("  ")).isEmpty();
+        verifyNoInteractions(tasks, inspection, steps, evidence);
+    }
+
+    /**
+     * 按告警事件关联可见诊断任务，查询条件限定诊断类型与来源事件。
+     * 无入参。
+     * @return 无返回值
+     */
+    @Test
+    void listsDiagnosisTaskByAlertEvent() {
+        var task = new AgentTaskEntity();
+        task.setId("task");
+        task.setTenantId("tenant-a");
+        task.setServiceId("svc");
+        task.setTaskType("DIAGNOSIS");
+        task.setStatus("SUCCEEDED");
+        task.setAlertEventId("42");
+        when(tasks.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(task));
+        var target = new OpsServiceEntity();
+        target.setTenantId("tenant-a");
+        when(inspection.requireVisibleService("svc")).thenReturn(target);
+        when(steps.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(evidence.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        var result = service.listByAlertEvent("42");
+
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().id()).isEqualTo("task");
+        assertThat(result.getFirst().alertEventId()).isEqualTo("42");
+        ArgumentCaptor<LambdaQueryWrapper<AgentTaskEntity>> query = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(tasks).selectList(query.capture());
+        assertThat(query.getValue().getSqlSegment()).contains("alert_event_id", "task_type");
+        assertThat(query.getValue().getParamNameValuePairs()).containsValue("42");
+    }
 }

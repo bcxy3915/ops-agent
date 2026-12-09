@@ -32,6 +32,7 @@ npx serve .
 | `review.html` | 审核工作台 | `/admin/review`、`ReviewWorkbench.vue` | 已落地；权限码 `knowledge:review` |
 | `services.html` | 服务管理 | `/admin/services`、`ServiceManage.vue` | 已落地；权限码 `service:read` |
 | `alerts.html` | 告警中心 | `/admin/alerts`、`AlertEvents.vue` | 已落地；权限码 `alert:read` |
+| `alert-diagnosis.html` | 告警事件 ↔ 受控诊断任务关联 | 告警详情受控诊断任务区块、`api/agent-tasks.js` | 原型阶段（P1.4）；步骤时间线、证据引用、证据不足原因与人工建议；含证据充分 / 证据不足转人工 / 诊断中 / 无受控任务四态 |
 | `channels.html` | 通知渠道 | `/admin/channels`、`NotificationChannels.vue` | 已落地；权限码 `notification:manage` |
 | `audit.html` | 审计日志 | `/admin/audit`、`AuditLog.vue` | 已落地；权限码 `audit:read` |
 | `service-diagnosis.html` | 服务自主诊断抽屉 | 服务管理页诊断抽屉、`api/agent-tasks.js` | 部分落地；任务状态、证据缺口与异常场景待按后端契约联调 |
@@ -65,8 +66,9 @@ npx serve .
 5. **多租户**：切换平台管理员 → 租户管理 → 查看企业审核模式与四眼原则。
 6. **服务诊断**：`service-diagnosis.html` 演示健康、异常、证据不足、结果待确认四类示例状态。
 7. **多 Agent 排障**：`troubleshoot-report.html` 演示慢 SQL 定位（含建议生成）、证据不足转人工、未发现异常、任务失败四类场景；证据链角标可跳转到对应证据详情。
-8. **建议审核**：`recommendation-review.html` 演示待审核/已通过/已驳回列表、通过/驳回操作、并发冲突提示（审核已被他人处理时自动刷新）与无权限角色禁用按钮。
-9. **变更执行**：`executions.html` 按状态 Tab 查看受控变更记录（含部署方式标签）；`execution-detail.html` 演示待预览（上传产物）/待二次批准/执行中/成功/失败转人工场景，含部署方式选择、dry-run 预检预览、编排步骤时间线、预期 vs 实际对账、验证观察窗结论与产物上传弹窗；`recommendation-review.html` 已通过建议可打开"生成执行记录"弹窗选择部署方式（本机部署可选，容器化 / 云服务器为预留禁用）。
+8. **告警诊断关联**：`alert-diagnosis.html` 从告警事件进入受控诊断任务，演示步骤时间线（状态 / 起止时间 / 失败码）、证据引用定位、证据不足原因与人工建议；覆盖证据充分、证据不足转人工、诊断中、无受控任务四态。
+9. **建议审核**：`recommendation-review.html` 演示待审核/已通过/已驳回列表、通过/驳回操作、并发冲突提示（审核已被他人处理时自动刷新）与无权限角色禁用按钮。
+10. **变更执行**：`executions.html` 按状态 Tab 查看受控变更记录（含部署方式标签）；`execution-detail.html` 演示待预览（上传产物）/待二次批准/执行中/成功/失败转人工场景，含部署方式选择、dry-run 预检预览、编排步骤时间线、预期 vs 实际对账、验证观察窗结论与产物上传弹窗；`recommendation-review.html` 已通过建议可打开"生成执行记录"弹窗选择部署方式（本机部署可选，容器化 / 云服务器为预留禁用）。
 
 ## 原型先行约定
 

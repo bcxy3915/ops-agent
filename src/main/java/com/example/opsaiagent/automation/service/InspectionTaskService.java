@@ -33,7 +33,7 @@ public class InspectionTaskService {
                 || target.getTenantId() == null || target.getTenantId().isBlank()) {
             throw new BusinessException(ErrorCode.TENANT_REQUIRED, "缺少可信发起身份或目标租户");
         }
-        var task = persistence.begin(target, requesterTenant, username);
+        var task = persistence.begin(target, requesterTenant, username, null);
         runner.submit(task);
         return queries.detail(task.getId());
     }

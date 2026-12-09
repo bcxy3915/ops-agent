@@ -31,6 +31,8 @@ public class AgentTaskEntity {
     private Boolean cancelRequested;
     /** 后台任务开始执行时刻，UTC。 */
     private LocalDateTime startedAt;
+    /** 来源告警事件 ID，仅追溯关联；手动发起的任务为空。 */
+    private String alertEventId;
     private LocalDateTime createdAt;
     private LocalDateTime completedAt;
 }

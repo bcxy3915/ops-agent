@@ -104,10 +104,11 @@ class InspectionTaskPersistenceTest {
         OpsServiceEntity target = new OpsServiceEntity();
         target.setId("service-id");
         target.setTenantId("tenant-target");
-        var result = persistence.begin(target, "0", "platform-user");
+        var result = persistence.begin(target, "0", "platform-user", null);
         assertThat(result.getTenantId()).isEqualTo("tenant-target");
         assertThat(result.getRequestTenantId()).isEqualTo("0");
         assertThat(result.getExecutionToken()).hasSize(32);
+        assertThat(result.getAlertEventId()).isNull();
         verify(steps).insert(any(AgentStepEntity.class));
         verify(transactions).commit(any());
     }
@@ -121,7 +122,7 @@ class InspectionTaskPersistenceTest {
     void stepCreationFailureRollsBack() {
         when(tasks.insert(any(AgentTaskEntity.class))).thenReturn(1);
         when(steps.insert(any(AgentStepEntity.class))).thenReturn(0);
-        assertThatThrownBy(() -> persistence.begin(new OpsServiceEntity(), "tenant", "user"))
+        assertThatThrownBy(() -> persistence.begin(new OpsServiceEntity(), "tenant", "user", null))
                 .isInstanceOf(BusinessException.class);
         verify(transactions).rollback(any());
         verify(transactions, never()).commit(any());

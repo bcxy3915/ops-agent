@@ -44,22 +44,43 @@ public class AgentTaskQueryService {
     public AgentTaskDetail detail(String taskId) {
         AgentTaskEntity task = tasks.selectOne(visible().eq(AgentTaskEntity::getId, taskId));
         if (task == null) throw new BusinessException(ErrorCode.AGENT_TASK_NOT_FOUND);
+        return buildDetail(task);
+    }
+
+    /**
+     * 按来源告警事件查询可见受控诊断任务，最新优先；告警详情据此关联诊断报告。
+     * @param alertEventId 来源告警事件 ID
+     * @return 关联的诊断任务详情列表，无关联返回空
+     */
+    @Transactional(readOnly = true, rollbackFor = Exception.class)
+    public List<AgentTaskDetail> listByAlertEvent(String alertEventId) {
+        if (alertEventId == null || alertEventId.isBlank()) {
+            return List.of();
+        }
+        return tasks.selectList(visible().eq(AgentTaskEntity::getAlertEventId, alertEventId)
+                        .eq(AgentTaskEntity::getTaskType, "DIAGNOSIS")
+                        .orderByDesc(AgentTaskEntity::getCreatedAt).orderByDesc(AgentTaskEntity::getId).last("LIMIT 10"))
+                .stream().map(this::buildDetail).toList();
+    }
+
+    /** 基于已加载实体构建详情投影，完成目标服务可见性校验并回填步骤与证据。 */
+    private AgentTaskDetail buildDetail(AgentTaskEntity task) {
         var target = inspection.requireVisibleService(task.getServiceId());
         if (!task.getTenantId().equals(target.getTenantId())) {
             throw new BusinessException(ErrorCode.AGENT_TASK_NOT_FOUND);
         }
         List<AgentTaskDetail.Step> stepViews = steps.selectList(new LambdaQueryWrapper<AgentStepEntity>()
-                        .eq(AgentStepEntity::getTenantId, task.getTenantId()).eq(AgentStepEntity::getTaskId, taskId)
+                        .eq(AgentStepEntity::getTenantId, task.getTenantId()).eq(AgentStepEntity::getTaskId, task.getId())
                         .orderByAsc(AgentStepEntity::getStepNo).last("LIMIT 100"))
                 .stream().map(step -> new AgentTaskDetail.Step(step.getId(), step.getStepNo(), step.getSkill(),
                         step.getStatus(), step.getErrorCode(), step.getStartedAt(), step.getCompletedAt())).toList();
         List<AgentTaskDetail.Evidence> evidenceViews = evidence.selectList(new LambdaQueryWrapper<AgentEvidenceEntity>()
-                        .eq(AgentEvidenceEntity::getTenantId, task.getTenantId()).eq(AgentEvidenceEntity::getTaskId, taskId)
+                        .eq(AgentEvidenceEntity::getTenantId, task.getTenantId()).eq(AgentEvidenceEntity::getTaskId, task.getId())
                         .orderByAsc(AgentEvidenceEntity::getObservedAt).orderByAsc(AgentEvidenceEntity::getId).last("LIMIT 100"))
                 .stream().map(this::toEvidence).toList();
         return new AgentTaskDetail(task.getId(), task.getServiceId(), task.getTaskType(), task.getStatus(),
-                task.getOutcome(), task.getRequestedBy(), task.getErrorCode(), task.getCreatedAt(),
-                task.getCompletedAt(), stepViews, evidenceViews);
+                task.getOutcome(), task.getRequestedBy(), task.getErrorCode(), task.getAlertEventId(),
+                task.getCreatedAt(), task.getCompletedAt(), stepViews, evidenceViews);
     }
 
     /**

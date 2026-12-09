@@ -14,6 +14,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,7 +49,7 @@ class InspectionTaskServiceTest {
         task.setId("task");
         task.setTenantId("tenant-a");
         when(inspection.requireVisibleService("svc")).thenReturn(target);
-        when(persistence.begin(target, "tenant-a", "alice")).thenReturn(task);
+        when(persistence.begin(eq(target), eq("tenant-a"), eq("alice"), any())).thenReturn(task);
     }
 
     /**
@@ -79,7 +81,7 @@ class InspectionTaskServiceTest {
      */
     @Test
     void persistenceFailureBeforeStartStopsDispatch() {
-        when(persistence.begin(target, "tenant-a", "alice")).thenThrow(new IllegalStateException("test database unavailable"));
+        when(persistence.begin(eq(target), eq("tenant-a"), eq("alice"), any())).thenThrow(new IllegalStateException("test database unavailable"));
         assertThatThrownBy(() -> service.run("svc")).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(runner, queries);
     }

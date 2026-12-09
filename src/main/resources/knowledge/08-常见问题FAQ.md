@@ -37,10 +37,10 @@
 **A**：可能原因：健康检查路径配置错误、网络不可达（防火墙/容器网络）、Actuator 未暴露 health 端点。检查 `ops_service` 中该服务的 health_path 与 base_url，并确认端点真实返回 `{"status":"UP"}`。
 
 ### Q9. 故障诊断结果（root cause）是怎么来的？
-**A**：告警触发后系统自动抓取故障快照（failure_snapshot），调用 LLM 分析快照与历史指标，生成根因（root_cause）、证据（evidence）与处置建议（suggestions），存入 diagnosis_record 表。诊断结果仅供决策参考，处置前需人工确认。
+**A**：告警触发后系统自动抓取故障快照（failure_snapshot），调用 LLM 分析快照与历史指标，生成根因（root_cause）、证据（evidence）与处置建议（suggestions），存入 diagnosis_record 表。此外后台受控诊断任务会按指标 / 日志 / 探针分步取证并归纳结论，结论与步骤证据存入 agent_task 报告。诊断结果仅供决策参考，处置前需人工确认。
 
 ### Q10. 如何触发一次故障诊断？
-**A**：告警自动触发诊断；也可对已有快照手动触发诊断（`POST /api/diagnoses/snapshot/{id}`）。诊断记录可在前端查看历史。
+**A**：告警 FIRING 后系统自动触发：一方面基于快照生成轻量 LLM 诊断记录（diagnosis_record）；另一方面按租户 + 服务登记解析，创建受控诊断任务移交后台重取证，同服务已有执行中诊断任务时去重跳过，未登记服务不建任务。也可对已有快照手动触发诊断（`POST /api/diagnoses/snapshot/{id}`）。诊断记录与受控任务结论均可在前端查看历史。
 
 ## 3. 部署与配置类问题
 

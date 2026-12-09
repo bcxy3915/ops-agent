@@ -52,10 +52,11 @@ public class InspectionTaskPersistence {
      * @param service 已授权服务
      * @param requesterTenant 发起人的可信租户
      * @param username 可信登录名
+     * @param alertEventId 来源告警事件 ID，手动发起传 null
      * @return 仅供服务端执行使用的任务，包含随机执行令牌
      */
     @Transactional(rollbackFor = Exception.class)
-    public AgentTaskEntity begin(OpsServiceEntity service, String requesterTenant, String username) {
+    public AgentTaskEntity begin(OpsServiceEntity service, String requesterTenant, String username, String alertEventId) {
         AgentTaskEntity task = new AgentTaskEntity();
         task.setId(id());
         task.setTenantId(service.getTenantId());
@@ -66,6 +67,7 @@ public class InspectionTaskPersistence {
         task.setTaskType("INSPECTION");
         task.setStatus("RUNNING");
         task.setExecutionToken(id());
+        task.setAlertEventId(alertEventId);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         task.setCreatedAt(now);
         task.setStartedAt(now);
@@ -94,7 +96,20 @@ public class InspectionTaskPersistence {
      */
     @Transactional(rollbackFor = Exception.class)
     public AgentTaskEntity beginDiagnosis(OpsServiceEntity service, String requesterTenant, String username) {
-        var task = begin(service, requesterTenant, username);
+        return beginDiagnosis(service, requesterTenant, username, null);
+    }
+
+    /**
+     * 原子创建独立诊断任务与初始巡检步骤，记录来源告警事件用于追溯关联。
+     * @param service 已授权服务
+     * @param requesterTenant 可信发起租户
+     * @param username 可信用户名
+     * @param alertEventId 来源告警事件 ID，手动发起传 null
+     * @return 当前诊断任务
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AgentTaskEntity beginDiagnosis(OpsServiceEntity service, String requesterTenant, String username, String alertEventId) {
+        var task = begin(service, requesterTenant, username, alertEventId);
         requireOne(tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
                 .eq(AgentTaskEntity::getId, task.getId()).eq(AgentTaskEntity::getTenantId, task.getTenantId())
                 .set(AgentTaskEntity::getTaskType, "DIAGNOSIS")));
@@ -111,7 +126,7 @@ public class InspectionTaskPersistence {
      */
     @Transactional(rollbackFor = Exception.class)
     public AgentTaskEntity beginTroubleshoot(OpsServiceEntity service, String requesterTenant, String username) {
-        var task = begin(service, requesterTenant, username);
+        var task = begin(service, requesterTenant, username, null);
         requireOne(tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
                 .eq(AgentTaskEntity::getId, task.getId()).eq(AgentTaskEntity::getTenantId, task.getTenantId())
                 .set(AgentTaskEntity::getTaskType, "TROUBLESHOOT")));

@@ -96,6 +96,18 @@ public class AgentTaskController {
     }
 
     /**
+     * 按来源告警事件查询可见受控诊断任务，供告警详情关联诊断报告。
+     * @param alertEventId 来源告警事件 ID
+     * @return 关联的诊断任务详情列表，无关联返回空
+     */
+    @Operation(summary = "按告警事件查询受控诊断任务")
+    @PreAuthorize("hasAuthority('service:read') and hasAuthority('diagnosis:read')")
+    @GetMapping("/by-alert/{alertEventId}")
+    public ApiResponse<List<AgentTaskDetail>> listByAlertEvent(@PathVariable String alertEventId) {
+        return ApiResponse.success(queries.listByAlertEvent(alertEventId));
+    }
+
+    /**
      * 请求取消在途任务：不直接落终态，置取消请求标志，后台任务在步骤间隙协同停止落 CANCELED。
      * 已发出的模型 / 工具调用不保证撤销，目标状态需人工核对；终态记录不可取消。
      *

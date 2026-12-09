@@ -649,10 +649,12 @@ CREATE TABLE IF NOT EXISTS `ops_agent_task` (
     `lease_expire_at` DATETIME(3) NULL COMMENT '租约到期时刻，UTC；过期视为任务丢失可兜底转人工',
     `cancel_requested` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '人工取消请求标志：1 表示后台应在步骤间隙协同停止',
     `started_at` DATETIME(3) NULL COMMENT '后台任务开始执行时刻，UTC',
+    `alert_event_id` VARCHAR(32) NULL COMMENT '来源告警事件 ID，仅追溯关联；手动发起的任务为空',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_agent_task_tenant_id` (`tenant_id`, `id`),
     KEY `idx_agent_task_service` (`tenant_id`, `service_id`, `created_at`, `id`),
-    KEY `idx_agent_task_scope` (`tenant_id`, `dept_id`, `created_at`)
+    KEY `idx_agent_task_scope` (`tenant_id`, `dept_id`, `created_at`),
+    KEY `idx_agent_task_alert` (`tenant_id`, `alert_event_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin COMMENT='运维 Agent 任务事实';
 
 CREATE TABLE IF NOT EXISTS `ops_agent_step` (

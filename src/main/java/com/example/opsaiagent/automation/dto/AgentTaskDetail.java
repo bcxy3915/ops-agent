@@ -17,13 +17,14 @@ import java.util.List;
  * @param outcome 观测结论，未完成时为空
  * @param requestedBy 发起人
  * @param errorCode 固定错误码，失败时提供
+ * @param alertEventId 来源告警事件 ID，手动发起为空
  * @param createdAt 创建时间，UTC
  * @param completedAt 完成时间，UTC
  * @param steps 已记录步骤
  * @param evidence 已持久化证据
  */
 public record AgentTaskDetail(String id, String serviceId, String taskType, String status, String outcome,
-                               String requestedBy, String errorCode, LocalDateTime createdAt,
+                               String requestedBy, String errorCode, String alertEventId, LocalDateTime createdAt,
                                LocalDateTime completedAt, List<Step> steps, List<Evidence> evidence) {
     /**
      * 步骤视图。
