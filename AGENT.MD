@@ -262,13 +262,13 @@ docker compose up -d
 
 ### LangChain4j 迁移工作入口
 
-- `migration/langchain4j` 按 v4 周计划推进；实际进度与验证边界见 `docs/migration/langchain4j/01-baseline-and-poc.md`。
-- Maven profile `langchain4j-poc` 只引入 `src/poc/java` 兼容测试；生产固定使用 LangChain4j，`ops-agent.ai.provider` 已移除，历史值不再选择框架。
-- LangChain4j 同步与流式 Agent 共用按租户、用户、会话及请求令牌隔离的记忆仓库、检索快照与只读工具。流式模型回调通过 `ContextAwareStreamingChatModel` 恢复权限上下文；当前用户问题落库前，必须刷新本轮 LangChain4j 记忆，避免重复回填当前问题。并发、失效、缓存治理及升级脚本见 `docs/migration/langchain4j/04-chat-consistency-and-retrieval.md`。
-- `chat/config/LangChain4jConfig` 固定注册同步/流式模型、诊断网关、记忆和只读 Agent；所有依赖强制注入，不因 Bean 缺失回退到其他框架。`knowledge/config/LangChain4jEmbeddingConfig` 固定注册向量模型与 Elasticsearch 投影存储适配器。Spring AI 的 starter、BOM、适配层、记忆配置与工具注解均已删除，测试也不依赖旧 SDK。配置统一为 `ops-agent.ai.*`，其中 `spring.ai.*` 仅作旧本地配置的取值兼容，不代表加载旧框架；不要输出或自动改写本地密钥。
+- 生产固定使用 LangChain4j；`src/poc/java` 下的兼容对照类仅在 Maven profile `langchain4j-poc` 激活时作为测试源编译，不进入主运行时。
+- Maven profile `langchain4j-poc` 只引入 `src/poc/java` 兼容测试，不进入主运行时；生产固定使用 LangChain4j，`ops-agent.ai.provider` 已移除，历史值不再选择框架。
+- LangChain4j 同步与流式 Agent 共用按租户、用户、会话及请求令牌隔离的记忆仓库、检索快照与只读工具。流式模型回调通过 `ContextAwareStreamingChatModel` 恢复权限上下文；当前用户问题落库前，必须刷新本轮 LangChain4j 记忆，避免重复回填当前问题。并发、失效与缓存治理规则见本节第 6 条及检索/记忆相关测试。
+- `chat/config/LangChain4jConfig` 固定注册同步/流式模型、诊断网关、记忆和只读 Agent；所有依赖强制注入，不因 Bean 缺失回退到其他框架。`knowledge/config/LangChain4jEmbeddingConfig` 固定注册向量模型与 Elasticsearch 投影存储适配器。Spring AI 的 starter、BOM、适配层、记忆配置与工具注解均已删除，测试也不依赖旧 SDK；配置统一为 `ops-agent.ai.*`。不要输出或自动改写本地密钥。
 - 向量读写生产入口统一为 `KnowledgeVectorStore` → `LangChain4jElasticsearchStore`，通过 MySQL 持久化投影投递至 ES；新环境使用 `init-scripts/mysql/schema.sql` 和 ES 独立脚本，已有环境不得自动重建。知识入库、检索、融合、重排、引用和诊断统一使用项目 `knowledge/model/Document`，保留 ID、正文、可变 metadata 与可空评分；迁移前解析、切分和格式化输出存入 `src/test/resources/migration/ingest-legacy-golden.json` 固定夹具，已删除框架文档转换器。Markdown 解析直接使用 CommonMark；token 兜底直接使用 JTokkit；向量生成输入使用项目 `EmbeddingContentFormatter/EmbeddingMetadataMode`，必须保持存量向量输入格式。CommonMark/JTokkit/PDFBox 均为显式通用库依赖。ES ACL 权限过滤必须先于 topK，返回结果还需 MySQL 权威状态复核；不允许通过查询后过滤代替租户/部门约束。
 - 共享只读与权限夹具位于 `src/test/resources/migration/readonly-golden.json`。脚本模型通过不等于真实模型规划通过，内存权限断言不替代 Elasticsearch ACL 预过滤和 MySQL 权威复核验收。
-- SSE 保留实际顺序“答案 → citations → DONE”；原周计划的引用先发描述须以代码与回归测试为准。
+- SSE 保留实际顺序“答案 → citations → DONE”；引用与事件顺序以代码与回归测试为准。
 
 项目结构、常用命令或开发约定变化时，同步更新本文。涉及依赖版本、API 与配置的描述，应以仓库当前文件为依据，避免复制过时说明。
 

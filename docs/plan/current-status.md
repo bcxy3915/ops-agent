@@ -1,6 +1,6 @@
 # 当前现状与成熟度
 
-判断日期：2026-12-07。证据以本地源码、配置、SQL 迁移脚本和前端路由/API 为准；本次未运行测试、未连接外部模型或中间件。
+判断日期：2026-12-09。证据以本地源码、配置、SQL 迁移脚本和前端路由/API 为准；本地后端/前端回归已运行（见第四节），未连接外部模型或真实中间件。
 
 ## 一、已落地能力
 
@@ -198,7 +198,7 @@
 
 | 能力 | 当前状态 | 待补内容 |
 |---|---|---|
-| 服务诊断任务前后端契约 | 后端已有 `/api/agent-tasks` 接口、任务/步骤/证据持久化；前端已有 API 封装和抽屉 | 需核对状态枚举、错误码、空证据/部分失败、超时与刷新恢复场景；补充端到端联调记录 |
+| 服务诊断任务前后端契约 | 后端已有 `/api/agent-tasks` 接口、任务/步骤/证据持久化；前端已有 API 封装和抽屉；任务状态 / 类型 / 证据类型枚举前后端口径已对齐 | 需补充端到端联调记录：错误码、空证据/部分失败、超时与刷新恢复场景；权限数据范围边界待补测 |
 | 日志取证与业务探针 | 后端控制器和配置存在，探针/日志源默认绑定为空 | 需在测试环境绑定真实只读日志目录与 GET 探针，验证不可用、部分失败和证据缺口展示 |
 | 指标时间窗对比 | 后端有时间窗接口和原型展示 | 需覆盖基线缺失、当前窗口部分采样、采样延迟和不可用状态的前端表达 |
 | 异步告警增强诊断 | 告警事件、快照、诊断记录存在；诊断 / 排障 / 巡检已改为后台异步，提交即返回运行中快照，后台线程池编排、事件总线推送 + SSE 端点，前端轮询终态；排障侧租约续期、超时扫描、启动兜底与在途取消协同已落地 | 待补：告警自动触发诊断入口、慢模型不阻塞通知的链路验证、执行链路超时 / 租约 / 补偿收敛到通用 runtime、两条链路证据回灌闭环 |
@@ -221,6 +221,8 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（P0 二次收口：文档脚本口径对齐 / 限流默认值修复 / 验收记录固化）：后端 `clean test` 全量 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮无新增测试用例。文档侧：修正 README 过时边界定位（本机部署/回退、建议审核、多 Agent 并行取证已落地）、技术栈 ES 适配器措辞、项目结构补齐 agent/runtime/exception 包与 init-scripts 目录树、测试段基线口径；AGENT.MD 移除已失效的迁移文档链接、POC/profile 描述去重、清理过时的 `spring.ai.*` 兼容分句；plan README 边界描述同步。脚本侧：`.env.example` 补全聊天/Embedding/精排/密钥/SMTP/CORS/限流/日志占位变量并与 `application.yml` 占位符逐一核对；ES 模板读写别名、向量维度 1024、standard 分词器与配置一致。配置侧：限流 `rate-limit.type` 默认值由 `redis` 对齐为唯一实现 `bucket4j`，修复默认配置下无 `RateLimiter` bean 的隐患；`redis` 分布式类型仅为预留，尚无对应实现。异常场景核实：未授权、跨租户/部门不可见、知识删除后不可检索、ES/模型不可用降级、工具超时/部分失败、任务旧令牌回写六类场景现有服务层/契约层测试覆盖到位，未补重复单测；Controller 端到端 401/403 集成断言、真实中间件联通、多实例并发一致性列入验收记录待办。新增 `docs/plan/acceptance-checklist.md` 最小验收记录（本地回归命令、*IT 启用方式、已知限制与验收门对照）。
+- 2026-12-09（P0 口径收口：Spring AI 残留清理 / 状态类型枚举对齐 / schema-seed 一致性核对）：后端 `clean test` 全量 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮无新增测试用例，仅做口径清理与字典 / 注释补齐：删除空目录 `ai/adapter/springai/`（pom 无 spring-ai 依赖、主代码无 `org.springframework.ai` 引用）；前端 `diagnosis-format.js` 任务状态字典补齐 `CANCELED` / `UNKNOWN`，与后端 `TaskStatus` 全集 PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/NEEDS_MANUAL/UNKNOWN 对齐，任务类型 INSPECTION/DIAGNOSIS/TROUBLESHOOT、证据类型 INSPECTION_REPORT/DIAGNOSIS_REPORT/TROUBLESHOOT_REPORT 前后端一致；`init-scripts/mysql/schema.sql` 任务类型 / 状态 / 证据类型三处过时注释更新为完整枚举；seed 权限码逐一对照后端 `@PreAuthorize` / `SecurityUtils.hasPermission` 全集，后端用到的权限码均被 seed 覆盖，演示服务数据字段与表结构对齐。根目录 `init-scripts/schema.sql`、`seed.sql` 为 PostgreSQL 16 + pgvector 遗留脚本，仅由 Compose `legacy` profile 挂载，默认 MySQL 初始化只使用 `init-scripts/mysql/`，未被应用数据源读取。
 - 2026-12-09（M2.10 排障链路接入 Supervisor 总控 / 取证线程池治理）：后端全量回归 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。排障编排改为先由 Supervisor 按基线事实选能力域，决策经服务端校验归一化，模型不可用或空选路兜底全量；取证仍按绑定源 / 白名单指标逐个并行以保留多源多指标维度，根因综合仍走既有 RootCauseAgent 以保留定位、置信度、建议、证据链与限制等完整结构化决策，前端展示契约不破。取证并行执行器由方法内 `newFixedThreadPool` 加 `shutdownNow` 改为注入 Spring 管理的共享虚拟线程执行器 `forensicVirtualExecutor`，信号量并发上限 8，对齐下游有界连接，不再与主任务平台池嵌套争抢。新增后端单测覆盖：编排器总控选路过滤 / 选路异常降级全量、采集器全量并行 / 失败工具转缺口证据 / 选中能力域过滤。诊断链路 DiagnosisLoop 尚未接 Supervisor；执行链路 Writer / Runner / 超时 / 补偿收敛到通用 runtime、ReAct 循环归位、两条链路证据回灌闭环仍属后续项。
 - 2026-12-09（M2.9 排障侧租约 / 超时扫描 / 取消协同）：后端全量回归 1344 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。新增后端单测覆盖：排障任务租约续期条件、超时扫描只兜底过期 / 非存活持有记录、启动兜底回收遗留执行中任务、在途请求取消后协同停止不落成功结论。执行链路 Writer / Runner / 超时 / 补偿收敛到通用 runtime、多轮编排间隙续期、多实例跨实例推送、两条链路证据回灌闭环仍属后续项。
 - 2026-12-09（M2.8 多 Agent 契约化 / Supervisor / 诊断排障异步化）：后端全量回归 1336 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 10 文件 83 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。新增后端单测覆盖：四个取证 Worker 成功包装与失败降级、根因综合 Worker 决策校验 / 非法证据引用 / 模型不可用、Supervisor 路由选路 / 非法标识归一化 / 模型异常兜底 / 证据重编号、后台 Runner 成功落库 / 失败兜底 / 归属漂移不写旧租户。Supervisor 已就绪并由单测覆盖，但场景编排当前仍走既有 Orchestrator / DiagnosisLoop；执行链路收敛到通用 runtime、后台任务超时扫描与租约续期、ReAct 循环归位、两条链路证据回灌闭环本轮未接入，属后续项。

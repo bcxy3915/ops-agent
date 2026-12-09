@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
  * Jackson 2 配置。
  *
  * Spring Boot 4 默认使用 Jackson 3，而项目现有 DTO、敏感字段序列化器和第三方
- * Spring AI 组件仍基于 Jackson 2。这里显式提供 Jackson 2 ObjectMapper，
+ * 适配组件仍基于 Jackson 2。这里显式提供 Jackson 2 ObjectMapper，
  * 并通过 {@code spring.http.converters.preferred-json-mapper=jackson2}
  * 让 Spring MVC 继续使用 Jackson 2，避免脱敏注解失效。
  */

@@ -116,7 +116,7 @@ public record RetrievalScope(String tenantId, Set<Long> deptIds, String userId) 
     }
 
     /**
-     * 生成 Spring AI 向量检索 filterExpression。
+     * 生成向量检索 filterExpression。
      *
      * 所有分支都必须带 reviewStatus == 'APPROVED'：审核结论是检索可见性的硬条件，
      * 草稿 / 待审核 / 已驳回内容即使残留向量也不得命中。

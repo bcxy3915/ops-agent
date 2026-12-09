@@ -2,7 +2,7 @@
 
 > 运维智能体后端：基于 LangChain4j、RAG 混合检索、受控只读工具、告警闭环、知识治理与多租户 RBAC 的 Spring Boot 服务。
 >
-> 当前定位是**可追溯的只读诊断助手与运维管理后台**，不包含任意命令执行、自动部署/回滚、审批工作流或多 Agent 并行变更。
+> 当前定位是**可追溯的只读诊断助手与运维管理后台**：知识检索、健康/指标/日志/探针取证、告警闭环与建议人工审核为默认能力；受控写操作仅限本机部署（LOCAL）适配器白名单动作，建议须经人工审核，不开放自由 Shell、任意 URL 探测、凭据写入或无人值守自动变更。
 
 ## 目录
 
@@ -52,7 +52,7 @@
 | 应用框架 | Spring Boot 4.1.2、Spring MVC、WebFlux、Validation、Actuator |
 | AI 框架 | LangChain4j 1.23.0、`langchain4j-open-ai` |
 | 业务数据库 | MySQL 8.4、MyBatis-Plus 3.5.18、JSQLParser |
-| 检索存储 | Elasticsearch 8.19.6、LangChain4j Elasticsearch 适配器、自定义 ES 网关 |
+| 检索存储 | Elasticsearch 8.19.6、自研 ES 向量适配器（复用 LangChain4j 模型类型）、自定义 ES 网关 |
 | 缓存 / 限流 | Redis 7.4、Bucket4j 8.10.1、Caffeine |
 | 安全 | Spring Security、jjwt 0.12.6 |
 | 容错 | Resilience4j 2.3.0 |
@@ -83,14 +83,16 @@
 
 ```text
 src/main/java/com/example/opsaiagent/
+├── agent/               # 专职 Agent 统一契约、只读能力域 Worker、Supervisor 总控路由
 ├── ai/                  # AI 网关、流式、记忆、查询改写、结构化输出适配
 ├── alert/               # 告警规则、事件、升级、静默、已读与汇总
 ├── audit/               # 审计注解、服务、查询与清理任务
-├── automation/         # 持久化巡检/诊断任务、步骤、证据、有界 ReAct 诊断
+├── automation/         # 持久化巡检/诊断/排障任务、步骤、证据、有界 ReAct 诊断、受控执行编排
 ├── chat/                # 会话、消息、轮次、问答控制器
 ├── common/              # 通用 API、错误码与共享模型
 ├── crypto/              # 敏感字段加密
 ├── diagnosis/            # 结构化诊断记录与追问
+├── exception/            # 全局异常处理与安全拒绝端点
 ├── inspection/           # 即时巡检、指标窗、业务探针、日志取证
 ├── knowledge/            # 文档、案例、版本、分块、索引任务、质量与统计
 ├── maintenance/          # 维护窗口
@@ -103,6 +105,7 @@ src/main/java/com/example/opsaiagent/
 ├── registry/            # 服务注册相关模型/服务
 ├── resilience/           # 第三方容错配置
 ├── retrieval/           # ES/BM25、向量候选、融合、精排与引用复核
+├── runtime/              # 通用任务运行时：生命周期状态、后台线程池、租约判定、内存事件总线
 ├── security/             # 认证、用户、JWT 与安全配置
 ├── sensitive/           # 敏感信息脱敏
 ├── snapshot/             # 故障快照
@@ -119,9 +122,10 @@ src/main/resources/
 └── knowledge/            # 内置运维知识文档
 
 init-scripts/
-├── mysql/                # MySQL 8.4 全新环境 schema、seed 与迁移脚本
-├── elasticsearch/        # ES 索引初始化 HTTP 示例
-└── migrations/           # 早期历史 SQL，优先以 mysql/ 目录为准
+├── mysql/                # MySQL 8.4 全新环境 schema、seed 与 migrations/ 增量脚本
+├── elasticsearch/        # ES 索引模板、读写别名初始化 HTTP 示例
+├── schema.sql            # legacy PostgreSQL 16 + pgvector 结构（仅 legacy profile，非当前数据源）
+└── seed.sql              # legacy PostgreSQL 种子数据（仅 legacy profile，非当前数据源）
 ```
 
 ## 运行与部署
@@ -213,17 +217,21 @@ docker compose up -d mysql elasticsearch redis
 
 ## 测试与质量
 
-本次文档整理未运行测试，因此不填写历史用例数量或覆盖率结论。开发或提交前请在仓库根目录执行：
+最近一次本地回归（2026-12-09）：后端 `clean test` 全量 1349 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 83 用例全过、`npm run build` 通过。开发或提交前请在仓库根目录执行：
 
 ```powershell
-# 后端单元/集成测试
+# 后端单元/集成测试（ops-ai-agent 目录）
 .\mvnw.cmd clean test
 
-# 如需真实 MySQL/ES 集成测试，先启动依赖并注入对应环境变量
+# 前端测试与构建（ops-agent-frontend 目录）
+npm test
+npm run build
+
+# 如需真实 MySQL/ES 集成测试（*IT，默认不跑），先启动依赖并注入对应环境变量
 .\mvnw.cmd "-Dstorage.live-test=true" test
 ```
 
-重点验证：权限数据范围、知识删除后不可见、ES 故障重试、工具超时/部分失败、诊断证据不足、告警静默/维护窗口、任务旧令牌隔离。真实模型、邮件/Webhook 与外部精排结果需在测试环境单独验收。
+重点验证：权限数据范围、知识删除后不可见、ES 故障重试、工具超时/部分失败、诊断证据不足、告警静默/维护窗口、任务旧令牌隔离。真实模型、邮件/Webhook 与外部精排结果需在测试环境单独验收；本地 Mock 结果不替代端到端结论。
 
 ## 路线图与边界
 

@@ -40,7 +40,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:23306/opsdb?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8}
     username: ${DB_USER:root}
-    password: ${DB_PASSWORD:}     # ← 建议也改成环境变量
+    password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
 
@@ -237,7 +237,8 @@ ops-agent:
   # redis 为多实例共享额度；仅单实例开发时可切换为 bucket4j
   rate-limit:
     enabled: true
-    type: ${OPS_RATE_LIMIT_TYPE:redis}
+    # 当前唯一实现为 Bucket4j 单机桶；Redis 分布式限流为预留类型，尚未提供对应 bean。
+    type: ${OPS_RATE_LIMIT_TYPE:bucket4j}
     # 多实例必须相同，不同环境必须隔离；策略变化会创建新桶
     redis-key-prefix: ${OPS_RATE_LIMIT_REDIS_PREFIX:ops:local:ratelimit:v1:}
     trust-forwarded-headers: false
