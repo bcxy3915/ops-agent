@@ -77,6 +77,19 @@ public class SupervisorRouter {
     }
 
     /**
+     * 仅做能力域选路：模型决策经服务端校验归一化后返回，不派发取证、不做综合。
+     * 供场景编排按选中能力域组织自有取证；模型不可用或空选路时兜底全部取证 Worker。
+     *
+     * @param context 执行上下文，facts 携带 baseline 与既有证据
+     * @return 归一化后的取证 Worker 标识列表
+     */
+    public List<String> selectForensicWorkers(AgentContext context) {
+        List<String> forensicWorkers = forensicWorkerIds();
+        SupervisorDecision decision = decide(context, forensicWorkers);
+        return normalize(decision, forensicWorkers);
+    }
+
+    /**
      * 调用模型选路；模型异常或返回空时兜底为全部取证 Worker 并行。
      *
      * @param context 执行上下文

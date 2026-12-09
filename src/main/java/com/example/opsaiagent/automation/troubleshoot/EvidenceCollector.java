@@ -8,9 +8,9 @@ import com.example.opsaiagent.inspection.service.InspectionLogService;
 import com.example.opsaiagent.inspection.service.InspectionMetricWindowService;
 import com.example.opsaiagent.inspection.service.SqlLogAnalyzer;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -18,8 +18,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,9 +27,10 @@ import java.util.function.Supplier;
 
 /** 并行取证采集：四类只读专家并行执行，失败记录为缺口证据而不是中断排障。 */
 @Service
-@RequiredArgsConstructor
 public class EvidenceCollector {
     private static final Logger log = LoggerFactory.getLogger(EvidenceCollector.class);
+    /** 单次取证并行扇出上限，对齐下游有界连接池，避免绑定源/指标/探针过多时失控。 */
+    private static final int MAX_PARALLEL = 8;
     private static final List<String> METRICS = List.of("process.cpu.usage", "hikaricp.connections.active",
             "hikaricp.connections.max", "hikaricp.connections.pending");
     private final SqlLogAnalyzer sqlAnalyzer;
@@ -39,6 +40,22 @@ public class EvidenceCollector {
     private final InspectionLogProperties logProperties;
     private final BusinessProbeProperties probeProperties;
     private final ObjectMapper mapper;
+    private final Executor forensicExecutor;
+    private final Semaphore parallelism = new Semaphore(MAX_PARALLEL);
+
+    public EvidenceCollector(SqlLogAnalyzer sqlAnalyzer, InspectionLogService logService,
+                             InspectionMetricWindowService windows, BusinessProbeService probes,
+                             InspectionLogProperties logProperties, BusinessProbeProperties probeProperties,
+                             ObjectMapper mapper, @Qualifier("forensicVirtualExecutor") Executor forensicExecutor) {
+        this.sqlAnalyzer = sqlAnalyzer;
+        this.logService = logService;
+        this.windows = windows;
+        this.probes = probes;
+        this.logProperties = logProperties;
+        this.probeProperties = probeProperties;
+        this.mapper = mapper;
+        this.forensicExecutor = forensicExecutor;
+    }
 
     /** 单个取证任务：专家、动作、参数与实际工作。 */
     private record Task(String agent, String action, String argument, Supplier<Object> work) {
@@ -63,6 +80,19 @@ public class EvidenceCollector {
      * @return 采集结果，按证据 ID 稳定排序
      */
     public List<Collected> collectAll(InspectionReport baseline, long remainingBudgetMs) {
+        return collectAll(baseline, remainingBudgetMs, null);
+    }
+
+    /**
+     * 并行执行选中能力域的绑定专家取证，单专家失败不阻塞其他专家。
+     * selectedAgents 为空或空集合时跑全部能力域；按专家标识（SQL_ANALYST 等）分组过滤。
+     * @param baseline 当前巡检报告
+     * @param remainingBudgetMs 剩余时间预算
+     * @param selectedAgents 选中能力域标识集合，可为空表示全量
+     * @return 采集结果，按证据 ID 稳定排序
+     */
+    public List<Collected> collectAll(InspectionReport baseline, long remainingBudgetMs,
+                                     java.util.Set<String> selectedAgents) {
         AtomicInteger ids = new AtomicInteger(1);
         long endMs = baseline.completedAt();
         long startMs = endMs - 600_000;
@@ -84,14 +114,15 @@ public class EvidenceCollector {
             tasks.add(new Task("PROBE_ANALYST", "BUSINESS_PROBE", probeId,
                     () -> probes.check(serviceId, probeId)));
         }
+        if (selectedAgents != null && !selectedAgents.isEmpty()) {
+            tasks.removeIf(task -> !selectedAgents.contains(task.agent()));
+        }
         List<Collected> results = new ArrayList<>();
         if (tasks.isEmpty()) return results;
         long waitMs = Math.max(1, Math.min(remainingBudgetMs, 120_000));
-        ExecutorService executor = Executors.newFixedThreadPool(Math.min(tasks.size(), 8),
-                Thread.ofVirtual().factory());
         try {
             List<CompletableFuture<Collected>> futures = tasks.stream()
-                    .map(task -> CompletableFuture.supplyAsync(() -> collect(task, ids), executor))
+                    .map(task -> CompletableFuture.supplyAsync(() -> collectWithPermit(task, ids), forensicExecutor))
                     .toList();
             CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
                     .get(waitMs, TimeUnit.MILLISECONDS);
@@ -102,8 +133,6 @@ public class EvidenceCollector {
         } catch (Exception failure) {
             log.warn("并行取证失败：{}", failure.getClass().getSimpleName());
             appendMissing(tasks, results, ids);
-        } finally {
-            executor.shutdownNow();
         }
         results.sort(Comparator.comparing(item -> item.evidence().id()));
         return results;
@@ -131,6 +160,26 @@ public class EvidenceCollector {
     }
 
     /**
+     * 获取并发许可后采集；许可获取被中断时记为缺口证据，不抛出中断终止其他专家。
+     * @param task 取证任务
+     * @param ids 证据 ID 计数器
+     * @return 采集结果
+     */
+    private Collected collectWithPermit(Task task, AtomicInteger ids) {
+        try {
+            parallelism.acquire();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return unavailable(task, ids, "INTERRUPTED");
+        }
+        try {
+            return collect(task, ids);
+        } finally {
+            parallelism.release();
+        }
+    }
+
+    /**
      * 统一采集包装：异常转为失败证据，证据 ID 由计数器唯一分配。
      */
     private Collected collect(Task task, AtomicInteger ids) {
@@ -142,11 +191,19 @@ public class EvidenceCollector {
                     new TroubleshootReport.Evidence(evidenceId, task.action(), task.agent(), collectedAt,
                             mapper.valueToTree(result)));
         } catch (Exception failure) {
-            return new Collected(task.agent(), task.action(), task.argument(), true,
-                    new TroubleshootReport.Evidence(evidenceId, task.action(), task.agent(), collectedAt,
-                            mapper.valueToTree(Map.of("status", "UNAVAILABLE",
-                                    "reason", "TOOL_EXECUTION_FAILED"))));
+            return unavailable(task, ids, "TOOL_EXECUTION_FAILED");
         }
+    }
+
+    /**
+     * 构造不可用缺口证据；reason 记入证据载荷，供前端与人工排查识别。
+     */
+    private Collected unavailable(Task task, AtomicInteger ids, String reason) {
+        String evidenceId = "e" + ids.getAndIncrement();
+        long collectedAt = System.currentTimeMillis();
+        return new Collected(task.agent(), task.action(), task.argument(), true,
+                new TroubleshootReport.Evidence(evidenceId, task.action(), task.agent(), collectedAt,
+                        mapper.valueToTree(Map.of("status", "UNAVAILABLE", "reason", reason))));
     }
 
     /**

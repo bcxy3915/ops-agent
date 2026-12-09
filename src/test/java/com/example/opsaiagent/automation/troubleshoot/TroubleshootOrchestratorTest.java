@@ -1,10 +1,14 @@
 package com.example.opsaiagent.automation.troubleshoot;
 
+import com.example.opsaiagent.agent.core.AgentContext;
+import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
 
@@ -13,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 验证排障编排的预算控制、证据引用校验与转人工路径，不调用真实模型。 */
@@ -32,12 +37,12 @@ class TroubleshootOrchestratorTest {
     }
 
     /**
-     * 构造注入固定时钟的编排器。
+     * 构造注入固定时钟的编排器（无总控，降级全量取证）。
      * @param clock 时间源
      * @return 编排器
      */
     private TroubleshootOrchestrator orchestrator(LongSupplier clock) {
-        return new TroubleshootOrchestrator(agent, mapper, collector, clock);
+        return new TroubleshootOrchestrator(agent, mapper, collector, null, clock);
     }
 
     /**
@@ -60,7 +65,7 @@ class TroubleshootOrchestratorTest {
      */
     @Test
     void invalidEvidenceReferenceFallsBackToManual() {
-        when(collector.collectAll(any(), anyLong())).thenReturn(List.of());
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of());
         when(agent.decide(anyString())).thenReturn(new RootCauseDecision(
                 "慢 SQL 导致连接池耗尽", "select * from orders", "SQL", "HIGH",
                 "e1,e2", "SQL_OPTIMIZE", "优化该查询", "未检查数据库侧"));
@@ -78,7 +83,7 @@ class TroubleshootOrchestratorTest {
     void validDecisionIsAcceptedWithLocationAndRecommendation() {
         var evidence = new TroubleshootReport.Evidence("e1", "SQL_ANALYZE", "SQL_ANALYST", 2_000,
                 mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
-        when(collector.collectAll(any(), anyLong())).thenReturn(List.of(
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
                 new EvidenceCollector.Collected("SQL_ANALYST", "SQL_ANALYZE", "sql-src", false, evidence)));
         when(agent.decide(anyString())).thenReturn(new RootCauseDecision(
                 "慢 SQL 占满连接池", "select * from orders where status = ?", "SQL", "HIGH",
@@ -99,7 +104,7 @@ class TroubleshootOrchestratorTest {
      */
     @Test
     void unknownRecommendationIsRejected() {
-        when(collector.collectAll(any(), anyLong())).thenReturn(List.of());
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of());
         when(agent.decide(anyString())).thenReturn(new RootCauseDecision(
                 "根因", "loc", "SQL", "HIGH", "e0", "EXECUTE_SHELL", "执行脚本", "无"));
         var report = orchestrator(() -> 0L).run(abnormal());
@@ -115,7 +120,7 @@ class TroubleshootOrchestratorTest {
     void modelFailureKeepsEvidence() {
         var evidence = new TroubleshootReport.Evidence("e1", "LOGS", "LOG_ANALYST", 2_000,
                 mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
-        when(collector.collectAll(any(), anyLong())).thenReturn(List.of(
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
                 new EvidenceCollector.Collected("LOG_ANALYST", "LOGS", "log-src", false, evidence)));
         when(agent.decide(anyString())).thenThrow(new IllegalStateException("model down"));
         var report = orchestrator(() -> 0L).run(abnormal());
@@ -130,11 +135,55 @@ class TroubleshootOrchestratorTest {
      */
     @Test
     void exhaustedBudgetAfterCollectionTransfersToManual() {
-        when(collector.collectAll(any(), anyLong())).thenReturn(List.of());
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of());
         AtomicInteger ticks = new AtomicInteger();
         LongSupplier clock = () -> ticks.incrementAndGet() >= 3 ? Long.MAX_VALUE : 0L;
         var report = orchestrator(clock).run(abnormal());
         assertThat(report.status()).isEqualTo("NEEDS_MANUAL");
         assertThat(report.reason()).isEqualTo("TIME_BUDGET_EXHAUSTED");
+    }
+
+    /**
+     * 总控选中能力域后，采集器只跑选中分组。
+     * 无入参。
+     */
+    @Test
+    void supervisorSelectionFiltersCollectedAgents() {
+        SupervisorRouter router = mock(SupervisorRouter.class);
+        when(router.selectForensicWorkers(any(AgentContext.class)))
+                .thenReturn(List.of("SQL_ANALYST", "METRIC_ANALYST"));
+        var evidence = new TroubleshootReport.Evidence("e1", "SQL_ANALYZE", "SQL_ANALYST", 2_000,
+                mapper.valueToTree(java.util.Map.of("status", "AVAILABLE")));
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of(
+                new EvidenceCollector.Collected("SQL_ANALYST", "SQL_ANALYZE", "sql-src", false, evidence)));
+        when(agent.decide(anyString())).thenReturn(new RootCauseDecision(
+                "慢 SQL 占满连接池", "select * from orders where status = ?", "SQL", "HIGH",
+                "e0,e1", "SQL_OPTIMIZE", "补索引并优化", "未验证执行计划"));
+        var orch = new TroubleshootOrchestrator(agent, mapper, collector, router, () -> 0L);
+        var report = orch.run(abnormal());
+        assertThat(report.status()).isEqualTo("COMPLETED");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Set<String>> captor = ArgumentCaptor.forClass(Set.class);
+        verify(collector).collectAll(any(), anyLong(), captor.capture());
+        assertThat(captor.getValue()).containsExactlyInAnyOrder("SQL_ANALYST", "METRIC_ANALYST");
+    }
+
+    /**
+     * 总控选路异常时降级全量取证，不阻断排障。
+     * 无入参。
+     */
+    @Test
+    void supervisorFailureFallsBackToAllAgents() {
+        SupervisorRouter router = mock(SupervisorRouter.class);
+        when(router.selectForensicWorkers(any(AgentContext.class))).thenThrow(new RuntimeException("model down"));
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of());
+        when(agent.decide(anyString())).thenThrow(new IllegalStateException("model down"));
+        var orch = new TroubleshootOrchestrator(agent, mapper, collector, router, () -> 0L);
+        var report = orch.run(abnormal());
+        assertThat(report.status()).isEqualTo("NEEDS_MANUAL");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Set<String>> captor = ArgumentCaptor.forClass(Set.class);
+        verify(collector).collectAll(any(), anyLong(), captor.capture());
+        assertThat(captor.getValue()).isEmpty();
     }
 }

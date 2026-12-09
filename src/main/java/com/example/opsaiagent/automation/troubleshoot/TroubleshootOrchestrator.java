@@ -1,7 +1,11 @@
 package com.example.opsaiagent.automation.troubleshoot;
 
+import com.example.opsaiagent.agent.core.AgentContext;
+import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -14,13 +18,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
 
-/** 排障编排器：并行只读取证 + 根因综合，全程无写动作，结论必须引用真实证据。 */
+/** 排障编排器：总控选路 → 并行只读取证 → 根因综合，全程无写动作，结论必须引用真实证据。 */
 @Service
 public class TroubleshootOrchestrator {
+    private static final Logger log = LoggerFactory.getLogger(TroubleshootOrchestrator.class);
     private final RootCauseAgent agent;
     private final ObjectMapper mapper;
     private final LongSupplier clock;
     private final EvidenceCollector collector;
+    private final SupervisorRouter supervisorRouter;
     @Value("${ops-agent.inspection.troubleshoot.timeout-seconds:180}")
     private int timeoutSeconds = 180;
     private static final int MAX_CONTEXT_CHARS = 150_000;
@@ -34,10 +40,12 @@ public class TroubleshootOrchestrator {
      * @param agent 根因综合代理
      * @param mapper JSON 映射器
      * @param collector 取证采集器
+     * @param supervisorRouter 总控选路路由，可为空表示降级为全量取证
      */
     @Autowired
-    public TroubleshootOrchestrator(RootCauseAgent agent, ObjectMapper mapper, EvidenceCollector collector) {
-        this(agent, mapper, collector, System::nanoTime);
+    public TroubleshootOrchestrator(RootCauseAgent agent, ObjectMapper mapper, EvidenceCollector collector,
+                                    SupervisorRouter supervisorRouter) {
+        this(agent, mapper, collector, supervisorRouter, System::nanoTime);
     }
 
     /**
@@ -45,13 +53,15 @@ public class TroubleshootOrchestrator {
      * @param agent 根因代理
      * @param mapper JSON 映射器
      * @param collector 采集器
+     * @param supervisorRouter 总控选路路由，可为空表示降级为全量取证
      * @param clock 单调纳秒时钟
      */
     TroubleshootOrchestrator(RootCauseAgent agent, ObjectMapper mapper, EvidenceCollector collector,
-                             LongSupplier clock) {
+                             SupervisorRouter supervisorRouter, LongSupplier clock) {
         this.agent = agent;
         this.mapper = mapper;
         this.collector = collector;
+        this.supervisorRouter = supervisorRouter;
         this.clock = clock;
     }
 
@@ -71,7 +81,9 @@ public class TroubleshootOrchestrator {
                     "仅覆盖已配置巡检项，未做深度取证", List.of(), List.copyOf(evidence));
         }
         List<TroubleshootReport.Step> steps = new ArrayList<>();
-        List<EvidenceCollector.Collected> collected = collector.collectAll(baseline, deadline - clock.getAsLong());
+        Set<String> selectedAgents = selectForensicWorkers(baseline);
+        List<EvidenceCollector.Collected> collected = collector.collectAll(baseline, deadline - clock.getAsLong(),
+                selectedAgents);
         int number = 2;
         for (var item : collected) {
             evidence.add(item.evidence());
@@ -109,6 +121,25 @@ public class TroubleshootOrchestrator {
         return completed("AGENT_FINISHED", decision.locationCode(), decision.locationType(),
                 decision.rootCause(), decision.confidence(), refs, decision.recommendation(),
                 decision.recommendationSummary(), decision.limitations(), List.copyOf(steps), List.copyOf(evidence));
+    }
+
+    /**
+     * 由总控按基线事实选相关能力域；总控不可用或选路异常时返回空集合，降级全量取证。
+     * @param baseline 当前巡检报告
+     * @return 选中能力域标识集合，空集合表示全量
+     */
+    private Set<String> selectForensicWorkers(InspectionReport baseline) {
+        if (supervisorRouter == null) {
+            return Set.of();
+        }
+        try {
+            AgentContext context = new AgentContext(baseline.serviceId(), null, null, null,
+                    baseline.startedAt(), baseline.completedAt(), null, Map.of("baseline", baseline));
+            return Set.copyOf(supervisorRouter.selectForensicWorkers(context));
+        } catch (Exception failure) {
+            log.warn("总控选路失败，降级全量取证: {}", failure.getClass().getSimpleName());
+            return Set.of();
+        }
     }
 
     /**
