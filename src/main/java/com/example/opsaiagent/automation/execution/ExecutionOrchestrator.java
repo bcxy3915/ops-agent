@@ -115,25 +115,41 @@ public class ExecutionOrchestrator {
     }
 
     /**
-     * 落一条编排步骤，序列化明细为脱敏 JSON。
+     * 落一条编排步骤，序列化明细为脱敏 JSON；同一执行记录的同一步骤重复执行时更新而非重复插入，
+     * 保证补偿自动重试不会撞步骤唯一键。
      */
     private void recordStep(ExecutionEntity execution, int stepNo, String agent, String skill,
                             ChangeAdapter.AdapterResult result) {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        var step = new ExecutionStepEntity();
-        step.setId(UUID.randomUUID().toString().replace("-", ""));
-        step.setTenantId(execution.getTenantId());
-        step.setExecutionId(execution.getId());
-        step.setStepNo(stepNo);
-        step.setAgent(agent);
-        step.setSkill(skill);
-        step.setStatus(result.success() ? "SUCCEEDED" : "FAILED");
-        step.setMessage(result.message());
-        step.setErrorCode(result.code());
-        step.setStartedAt(now);
-        step.setCompletedAt(now);
-        step.setPayload(writeJson(result.checks()));
-        requireOne(steps.insert(step));
+        ExecutionStepEntity existing = steps.selectOne(new LambdaQueryWrapper<ExecutionStepEntity>()
+                .eq(ExecutionStepEntity::getTenantId, execution.getTenantId())
+                .eq(ExecutionStepEntity::getExecutionId, execution.getId())
+                .eq(ExecutionStepEntity::getStepNo, stepNo));
+        if (existing == null) {
+            var step = new ExecutionStepEntity();
+            step.setId(UUID.randomUUID().toString().replace("-", ""));
+            step.setTenantId(execution.getTenantId());
+            step.setExecutionId(execution.getId());
+            step.setStepNo(stepNo);
+            step.setAgent(agent);
+            step.setSkill(skill);
+            step.setStatus(result.success() ? "SUCCEEDED" : "FAILED");
+            step.setMessage(result.message());
+            step.setErrorCode(result.code());
+            step.setStartedAt(now);
+            step.setCompletedAt(now);
+            step.setPayload(writeJson(result.checks()));
+            requireOne(steps.insert(step));
+            return;
+        }
+        existing.setAgent(agent);
+        existing.setSkill(skill);
+        existing.setStatus(result.success() ? "SUCCEEDED" : "FAILED");
+        existing.setMessage(result.message());
+        existing.setErrorCode(result.code());
+        existing.setCompletedAt(now);
+        existing.setPayload(writeJson(result.checks()));
+        requireOne(steps.updateById(existing));
     }
 
     private String writeJson(Object payload) {

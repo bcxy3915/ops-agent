@@ -115,18 +115,31 @@
 
 ### 4f. 观察窗定时复检（2026-12-09 新增，M2.4）
 
-> 边界：初步对账通过后不直接落成功，先进入观察中（OBSERVING）；定时任务到点复检健康端点与观察窗内 FIRING 告警，通过落 SUCCEEDED，健康异常或存在触发中告警落 FAILED（转人工 / 手动补偿），本轮不做自动补偿。观察窗开关、时长、扫描周期均可配。
+> 边界：初步对账通过后不直接落成功，先进入观察中（OBSERVING）；定时任务到点复检健康端点与观察窗内 FIRING 告警，通过落 SUCCEEDED；未通过的重新部署记录自动进入补偿，其余落 FAILED（转人工）。观察窗开关、时长、扫描周期均可配。
 
 | 能力 | 后端证据 | 前端证据 |
 |---|---|---|
-| 观察中状态与状态机迁移（VERIFYING → OBSERVING → SUCCEEDED/FAILED/UNKNOWN；OBSERVING 非终态，不能直接跳补偿） | `ExecutionStatus.OBSERVING`、TRANSITIONS 迁移表 | `diagnosis-format.js` OBSERVING「观察中」warning 标签 |
+| 观察中状态与状态机迁移（VERIFYING → OBSERVING → SUCCEEDED/FAILED/COMPENSATING/UNKNOWN；OBSERVING 非终态） | `ExecutionStatus.OBSERVING`、TRANSITIONS 迁移表 | `diagnosis-format.js` OBSERVING「观察中」warning 标签 |
 | 观察窗截止时间落库（observation_due_at 列 + DTO 暴露） | `ExecutionEntity.observationDueAt`、`ExecutionDetail`、迁移 `20261209-execution-observation.sql` | 详情页观察窗截止时间展示 |
 | 复检评估器（健康端点 + 窗口内触发中告警；服务缺失 / 健康不可用 / 有 FIRING 告警判未通过；告警按服务名匹配，由登记 ID 解析） | `execution/ObservationEvaluator.java`、复用 `LocalProcessOperator.healthy`、`AlertEventMapper`、`OpsServiceMapper` | — |
 | 定时扫描任务（到点记录逐条复检，单条异常隔离不影响其他记录与应用，留待下一轮扫描） | `execution/ObservationWindowTask.java`、`config/ObservationProperties.java`、`application.yml` `ops-agent.execution.observation.*` | — |
-| 入窗与终态回写（VERIFYING → OBSERVING 写截止时间；OBSERVING → SUCCEEDED/FAILED 按 ID + 租户 + 令牌条件更新） | `ExecutionStateWriter.enterObservation / finalizeObservation` | — |
+| 入窗与终态回写（VERIFYING → OBSERVING 写截止时间；OBSERVING → SUCCEEDED/FAILED/COMPENSATING 按 ID + 租户 + 令牌条件更新） | `ExecutionStateWriter.enterObservation / finalizeObservation / claimObservationForCompensation` | — |
 | 重启兜底纳入观察中（启动扫描含 OBSERVING 遗留记录，标记 UNKNOWN） | `ExecutionRecoveryRunner`、`ExecutionStateWriter.markInterrupted` | — |
 | 观察中轮询与禁用态（OBSERVING 纳入进行中状态，定时拉取终态，按钮禁用「观察中…」） | — | `ExecutionDetail.vue` `ACTIVE` 常量、观察中禁用按钮；`ExecutionList.vue` ACTIVE 分组 |
 | 观察窗未通过结论码（1059 `OBSERVATION_FAILED`） | `common/error/ErrorCode.java` | — |
+
+### 4g. 补偿自动触发与失败重试（2026-12-09 新增，M2.5）
+
+> 边界：观察窗未通过的重新部署记录不再等待人工点补偿，自动进入补偿；补偿动作失败按固定间隔自动重试，达到尝试次数上限（含首次，默认 3 次）仍失败落 FAILED 转人工。回退类（ROLLBACK）失败不自动补偿，沿用 1057 转人工。补偿重试在同一后台任务内完成，进程崩溃遗留的补偿中记录由启动兜底标记结果未知。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 观察窗未通过自动补偿抢占（OBSERVING → COMPENSATING，写补偿触发人 / 开始时间，重置尝试次数） | `ExecutionStateWriter.claimObservationForCompensation`、`ObservationWindowTask.startAutomaticCompensation` | — |
+| 补偿尝试次数持久化（compensate_attempts 列，每次失败自增，达上限收尾） | `ExecutionEntity.compensateAttempts`、`ExecutionStateWriter.incrementCompensateAttempt`、迁移 `20261209-execution-compensation-retry.sql` | — |
+| 补偿失败自动重试（固定间隔退避，默认重试 2 次共 3 次尝试；中断即收尾落失败） | `CompensationRunner` 重试循环、`config/CompensationProperties.java`（maxAttempts / retryIntervalMs） | — |
+| 补偿步骤幂等更新（同一步骤重复执行更新而非重复插入，重试不撞步骤唯一键） | `ExecutionOrchestrator.recordStep` 按 stepNo upsert | — |
+| 自动补偿任务提交拒绝兜底（线程池拒绝时退回 FAILED 终态转人工） | `ObservationWindowTask` RejectedExecutionException 分支、`rollbackCompensationToFailed` | — |
+| 补偿中状态展示与轮询（COMPENSATING 纳入进行中，定时拉取终态，按钮禁用「补偿中…」） | — | `ExecutionDetail.vue` `ACTIVE` 常量、补偿中禁用按钮 |
 
 
 ### 5. RBAC、安全与横切能力
@@ -154,7 +167,7 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗定时复检已落地（健康端点 + 窗口内触发中告警），但观察窗异常仍只落失败转人工 / 手动补偿；观察窗自动触发补偿、补偿自动重试、任务租约与超时仍未做。
+- 多 Agent 排障的告警联动入口（当前仅服务卡片手动触发）。观察窗定时复检与未通过自动补偿已落地：复检健康端点 + 窗口内触发中告警，未通过的重新部署自动进补偿，补偿失败按固定间隔重试达上限转人工；任务租约与执行超时、在途调用取消语义仍未做。
 - 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
 - 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用、后台实时步骤推送。
@@ -165,6 +178,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（M2.5 补偿自动触发与重试）：后端全量回归 1313 用例，Failures 0 / Errors 0 / Skipped 0；前端复用既有补偿中展示，`npm test` 9 文件 81 用例基线保持、`npm run build` 通过。观察窗未通过的重新部署自动进补偿、补偿失败固定间隔重试（默认 3 次尝试）达上限落失败、重试步骤幂等更新、任务提交拒绝兜底由后端单测覆盖。完整补偿真实闭环本轮未跑（探针 jar 制品缺失、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
 - 2026-12-09（M2.4 观察窗定时复检）：后端全量回归 1311 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。入窗 / 终态条件回写、评估器三分支（健康且无告警通过 / 健康不可用 / 有 FIRING 告警 / 目标缺失）、定时任务到点通过 / 未通过 / 单条异常隔离、状态机迁移合法性由后端单测覆盖。完整观察窗真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），健康复检复用已验收的本机健康端点链路。
 - 2026-12-08（M2.3 补偿链路真实化）：后端全量回归 1299 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。补偿准入（非失败拒绝、回退类失败不可补偿）、抢占派发、补偿编排两步、终态回写与异常兜底由后端单测覆盖；完整 COMPENSATED 真实闭环本轮未跑（探针 jar 制品上轮已清理、本机无可用变更前快照），补偿回退动作复用已验收的本机回退适配器链路。
 - 2026-12-08（M2.2 执行异步化）：后端全量回归 1288 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 9 文件 81 用例全过、`npm run build` 通过。本机真实环境复核：

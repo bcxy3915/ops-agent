@@ -51,6 +51,8 @@ public class ExecutionEntity {
     private String observationNote;
     /** 观察窗截止时间，UTC；到点由定时任务复检健康与告警。 */
     private LocalDateTime observationDueAt;
+    /** 补偿已尝试次数（含首次），用于重试上限控制。 */
+    private Integer compensateAttempts;
     /** 当前执行随机令牌，禁止通过 API 返回。 */
     private String executionToken;
     private LocalDateTime createdAt;

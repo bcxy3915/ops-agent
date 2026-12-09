@@ -1,77 +1,104 @@
 package com.example.opsaiagent.automation.execution;
 
+import com.example.opsaiagent.automation.execution.config.CompensationProperties;
 import com.example.opsaiagent.common.error.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
-/** 验证补偿后台任务的终态回写与异常兜底，不连接数据库。 */
+/** 验证补偿后台任务的自动重试、上限收尾与异常兜底，不连接数据库。 */
 class CompensationRunnerTest {
 
     private final ExecutionMapper executions = mock(ExecutionMapper.class);
     private final ExecutionOrchestrator orchestrator = mock(ExecutionOrchestrator.class);
     private final ExecutionStateWriter stateWriter = mock(ExecutionStateWriter.class);
-    private final CompensationRunner runner = new CompensationRunner(executions, orchestrator, stateWriter);
+    private final CompensationProperties properties = new CompensationProperties();
+    private final CompensationRunner runner =
+            new CompensationRunner(executions, orchestrator, stateWriter, properties);
 
-    private ExecutionEntity execution(String status) {
+    private ExecutionEntity execution() {
         var e = new ExecutionEntity();
         e.setId("exec-1");
         e.setTenantId("t1");
         e.setExecutionToken("token-1");
-        e.setStatus(status);
+        e.setStatus(ExecutionStatus.COMPENSATING);
+        e.setCompensateAttempts(0);
         return e;
     }
 
     /**
-     * 补偿通过时按成功结论回写已补偿终态。
+     * 补偿首次成功时落已补偿，不触发重试。
      * 无入参。
      */
     @Test
-    void runFinalizesCompensatedOutcome() {
-        when(executions.selectById("exec-1")).thenReturn(execution(ExecutionStatus.COMPENSATING));
+    void finalizesCompensatedOnFirstSuccess() {
+        when(executions.selectById("exec-1")).thenReturn(execution());
         when(orchestrator.compensate(any()))
                 .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(true, "LOCAL_ROLLBACK_VERIFY_PASSED", "补偿对账通过"));
 
         assertThatCode(() -> runner.run("exec-1", "t1", "token-1")).doesNotThrowAnyException();
 
         Mockito.verify(stateWriter).finalizeCompensation(eq("exec-1"), eq("t1"), eq("token-1"),
-                eq(true), eq("LOCAL_ROLLBACK_VERIFY_PASSED"), eq("补偿对账通过"));
+                eq(true), eq((String) null), eq("补偿对账通过"));
+        Mockito.verify(stateWriter, never()).incrementCompensateAttempt(any(), any(), any());
     }
 
     /**
-     * 补偿动作返回失败结论时落 FAILED，转人工接管。
+     * 首次失败后重试成功，落已补偿。
      * 无入参。
      */
     @Test
-    void runFinalizesFailedOnCompensateFailure() {
-        when(executions.selectById("exec-1")).thenReturn(execution(ExecutionStatus.COMPENSATING));
+    void retriesThenFinalizesCompensated() {
+        when(executions.selectById("exec-1")).thenReturn(execution());
+        when(orchestrator.compensate(any()))
+                .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(false, "LOCAL_ROLLBACK_FAILED", "回退中断"))
+                .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(true, "LOCAL_ROLLBACK_VERIFY_PASSED", "补偿对账通过"));
+        when(stateWriter.incrementCompensateAttempt(any(), any(), any())).thenReturn(1);
+
+        assertThatCode(() -> runner.run("exec-1", "t1", "token-1")).doesNotThrowAnyException();
+
+        Mockito.verify(orchestrator, Mockito.times(2)).compensate(any());
+        Mockito.verify(stateWriter).finalizeCompensation(eq("exec-1"), eq("t1"), eq("token-1"),
+                eq(true), eq((String) null), eq("补偿对账通过"));
+    }
+
+    /**
+     * 连续失败达到尝试上限后落失败终态转人工。
+     * 无入参。
+     */
+    @Test
+    void finalizesFailedWhenRetryExhausted() {
+        when(executions.selectById("exec-1")).thenReturn(execution());
         when(orchestrator.compensate(any()))
                 .thenReturn(new ExecutionOrchestrator.ExecutionOutcome(false, "LOCAL_ROLLBACK_FAILED", "回退中断"));
+        when(stateWriter.incrementCompensateAttempt(any(), any(), any())).thenReturn(1, 2, 3);
 
         assertThatCode(() -> runner.run("exec-1", "t1", "token-1")).doesNotThrowAnyException();
 
+        Mockito.verify(orchestrator, Mockito.times(3)).compensate(any());
         Mockito.verify(stateWriter).finalizeCompensation(eq("exec-1"), eq("t1"), eq("token-1"),
-                eq(false), eq("LOCAL_ROLLBACK_FAILED"), eq("回退中断"));
+                eq(false), eq(ErrorCode.EXECUTION_COMPENSATION_FAILED.name()), eq("回退中断"));
     }
 
     /**
-     * 补偿编排抛出未预期异常时兜底落 FAILED，不向上抛。
+     * 补偿编排抛异常时计入重试，达到上限落失败终态。
      * 无入参。
      */
     @Test
-    void runCatchesUnexpectedErrorAndFinalizesFailure() {
-        when(executions.selectById("exec-1")).thenReturn(execution(ExecutionStatus.COMPENSATING));
+    void retriesOnUnexpectedErrorThenFinalizesFailed() {
+        when(executions.selectById("exec-1")).thenReturn(execution());
         when(orchestrator.compensate(any())).thenThrow(new IllegalStateException("boom"));
+        when(stateWriter.incrementCompensateAttempt(any(), any(), any())).thenReturn(1, 2, 3);
 
         assertThatCode(() -> runner.run("exec-1", "t1", "token-1")).doesNotThrowAnyException();
 
+        Mockito.verify(orchestrator, Mockito.times(3)).compensate(any());
         Mockito.verify(stateWriter).finalizeCompensation(eq("exec-1"), eq("t1"), eq("token-1"),
                 eq(false), eq(ErrorCode.EXECUTION_COMPENSATION_FAILED.name()),
                 org.mockito.ArgumentMatchers.contains("boom"));
@@ -83,13 +110,13 @@ class CompensationRunnerTest {
      */
     @Test
     void runSkipsTokenMismatch() {
-        when(executions.selectById("exec-1")).thenReturn(execution(ExecutionStatus.COMPENSATING));
+        when(executions.selectById("exec-1")).thenReturn(execution());
 
         runner.run("exec-1", "t1", "stale-token");
 
         Mockito.verify(orchestrator, never()).compensate(any());
         Mockito.verify(stateWriter, never()).finalizeCompensation(any(), any(), any(),
-                anyBoolean(), any(), any());
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
     }
 
     /**
@@ -98,12 +125,14 @@ class CompensationRunnerTest {
      */
     @Test
     void runSkipsNonCompensatingRecord() {
-        when(executions.selectById("exec-1")).thenReturn(execution(ExecutionStatus.FAILED));
+        var e = execution();
+        e.setStatus(ExecutionStatus.FAILED);
+        when(executions.selectById("exec-1")).thenReturn(e);
 
         runner.run("exec-1", "t1", "token-1");
 
         Mockito.verify(orchestrator, never()).compensate(any());
         Mockito.verify(stateWriter, never()).finalizeCompensation(any(), any(), any(),
-                anyBoolean(), any(), any());
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), any());
     }
 }

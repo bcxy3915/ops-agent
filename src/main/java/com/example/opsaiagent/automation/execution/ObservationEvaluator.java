@@ -32,6 +32,8 @@ public class ObservationEvaluator {
 
     /**
      * 复检一条观察中的执行记录。
+     * 告警按服务名归属：只统计与本服务同名的 FIRING 事件；规则服务为空（全局规则）产生的告警
+     * 暂不归入单服务观察窗，跨服务告警自然排除。
      *
      * @param execution 观察中的执行记录
      * @return 复检结论，含是否通过与可读说明

@@ -12,11 +12,14 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * 观察窗定时复检任务。
  * 扫描处于观察中且已到截止时间的记录，复检健康端点与窗口内触发中告警：
- * 通过落成功，异常落失败转人工；单条异常不影响其他记录与应用运行。
+ * 通过落成功；未通过的重新部署记录自动进入补偿，其余落失败转人工。
+ * 单条异常隔离，不影响其他记录与应用运行。
  */
 @Slf4j
 @Component
@@ -31,6 +34,8 @@ public class ObservationWindowTask {
     private final ObservationEvaluator evaluator;
     private final ExecutionStateWriter stateWriter;
     private final ObservationProperties properties;
+    private final CompensationRunner compensationRunner;
+    private final Executor executor;
 
     /**
      * 按固定延迟周期扫描到期的观察窗记录。
@@ -51,12 +56,37 @@ public class ObservationWindowTask {
         for (ExecutionEntity execution : due) {
             try {
                 ObservationEvaluator.ObservationVerdict verdict = evaluator.evaluate(execution);
-                String code = verdict.succeeded() ? null : ErrorCode.OBSERVATION_FAILED.name();
-                stateWriter.finalizeObservation(execution.getId(), execution.getTenantId(),
-                        execution.getExecutionToken(), verdict.succeeded(), code, verdict.reason());
+                if (verdict.succeeded()) {
+                    stateWriter.finalizeObservation(execution.getId(), execution.getTenantId(),
+                            execution.getExecutionToken(), true, null, verdict.reason());
+                } else if ("REDEPLOY".equals(execution.getActionType())) {
+                    startAutomaticCompensation(execution, verdict.reason());
+                } else {
+                    stateWriter.finalizeObservation(execution.getId(), execution.getTenantId(),
+                            execution.getExecutionToken(), false,
+                            ErrorCode.OBSERVATION_FAILED.name(), verdict.reason());
+                }
             } catch (Exception e) {
                 log.error("[观察窗] 记录 {} 复检异常，保留观察中待下一轮扫描", execution.getId(), e);
             }
+        }
+    }
+
+    /**
+     * 观察窗未通过的重新部署记录自动抢占补偿并提交后台补偿；线程池拒绝时退回失败终态转人工。
+     *
+     * @param execution 观察中的执行记录
+     * @param reason   复检未通过说明
+     */
+    private void startAutomaticCompensation(ExecutionEntity execution, String reason) {
+        stateWriter.claimObservationForCompensation(execution, "system");
+        try {
+            executor.execute(() -> compensationRunner.run(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken()));
+        } catch (RejectedExecutionException ex) {
+            log.warn("[观察窗] 记录 {} 补偿任务提交被拒绝，退回失败终态", execution.getId(), ex);
+            stateWriter.rollbackCompensationToFailed(execution.getId(), execution.getTenantId(),
+                    execution.getExecutionToken());
         }
     }
 }

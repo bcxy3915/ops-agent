@@ -95,6 +95,10 @@ ops-agent:
       enabled: true
       window-minutes: 30
       fixed-delay-ms: 60000
+    # 补偿自动重试：补偿失败固定间隔重试，达尝试次数上限仍失败落失败转人工
+    compensation:
+      max-attempts: 3
+      retry-interval-ms: 5000
   chat:
     turn:
       # 租约必须大于整轮超时；实例崩溃后到期可由新请求接管

@@ -63,7 +63,7 @@ public final class ExecutionStatus {
             APPROVED, Set.of(EXECUTING, CANCELED, UNKNOWN),
             EXECUTING, Set.of(VERIFYING, FAILED, UNKNOWN),
             VERIFYING, Set.of(OBSERVING, FAILED, UNKNOWN),
-            OBSERVING, Set.of(SUCCEEDED, FAILED, UNKNOWN),
+            OBSERVING, Set.of(SUCCEEDED, FAILED, COMPENSATING, UNKNOWN),
             FAILED, Set.of(COMPENSATING, UNKNOWN),
             COMPENSATING, Set.of(COMPENSATED, FAILED, UNKNOWN));
 

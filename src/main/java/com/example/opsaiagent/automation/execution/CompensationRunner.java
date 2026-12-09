@@ -1,5 +1,6 @@
 package com.example.opsaiagent.automation.execution;
 
+import com.example.opsaiagent.automation.execution.config.CompensationProperties;
 import com.example.opsaiagent.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,8 +10,9 @@ import org.springframework.stereotype.Component;
  * 补偿后台任务。
  *
  * 由执行线程池调度：重新加载记录后跑补偿编排（回退到变更前快照 + 补偿后对账），
- * 结论交 {@link ExecutionStateWriter} 按条件落 COMPENSATED 或 FAILED；
- * 未预期异常兜底落 FAILED，避免记录悬挂在补偿中。线程上下文由线程池装饰器恢复。
+ * 结论交 {@link ExecutionStateWriter} 落 COMPENSATED 或 FAILED。补偿失败按固定间隔自动重试，
+ * 达到尝试次数上限仍失败则落 FAILED 转人工；未预期异常同样计入重试，避免记录悬挂在补偿中。
+ * 线程上下文由线程池装饰器恢复。
  */
 @Slf4j
 @Component
@@ -22,9 +24,10 @@ public class CompensationRunner {
     private final ExecutionMapper executions;
     private final ExecutionOrchestrator orchestrator;
     private final ExecutionStateWriter stateWriter;
+    private final CompensationProperties properties;
 
     /**
-     * 后台执行补偿编排并回写终态。
+     * 后台执行补偿编排并按重试上限回写终态。
      *
      * @param executionId 执行记录 ID
      * @param tenantId    租户 ID
@@ -45,14 +48,61 @@ public class CompensationRunner {
             return;
         }
 
+        int maxAttempts = Math.max(1, properties.getMaxAttempts());
+        int attempts = execution.getCompensateAttempts() == null ? 0 : execution.getCompensateAttempts();
+
+        while (attempts < maxAttempts) {
+            try {
+                ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.compensate(execution);
+                if (outcome.succeeded()) {
+                    stateWriter.finalizeCompensation(executionId, tenantId, token, true,
+                            null, outcome.message());
+                    return;
+                }
+                attempts = stateWriter.incrementCompensateAttempt(executionId, tenantId, token);
+                if (attempts >= maxAttempts) {
+                    stateWriter.finalizeCompensation(executionId, tenantId, token, false,
+                            ErrorCode.EXECUTION_COMPENSATION_FAILED.name(), outcome.message());
+                    return;
+                }
+                if (sleepBeforeRetry()) {
+                    stateWriter.finalizeCompensation(executionId, tenantId, token, false,
+                            ErrorCode.EXECUTION_COMPENSATION_FAILED.name(), "补偿等待被中断，转人工接管");
+                    return;
+                }
+            } catch (Throwable t) {
+                log.error("补偿编排异常，记录 {}，第 {} 次尝试", executionId, attempts + 1, t);
+                attempts = stateWriter.incrementCompensateAttempt(executionId, tenantId, token);
+                if (attempts >= maxAttempts) {
+                    stateWriter.finalizeCompensation(executionId, tenantId, token, false,
+                            ErrorCode.EXECUTION_COMPENSATION_FAILED.name(), summarize(t));
+                    return;
+                }
+                if (sleepBeforeRetry()) {
+                    stateWriter.finalizeCompensation(executionId, tenantId, token, false,
+                            ErrorCode.EXECUTION_COMPENSATION_FAILED.name(), "补偿等待被中断，转人工接管");
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * 重试前固定间隔退避。
+     *
+     * @return true 表示等待被中断，应停止重试并按失败收尾
+     */
+    private boolean sleepBeforeRetry() {
+        long interval = properties.getRetryIntervalMs();
+        if (interval <= 0) {
+            return false;
+        }
         try {
-            ExecutionOrchestrator.ExecutionOutcome outcome = orchestrator.compensate(execution);
-            stateWriter.finalizeCompensation(executionId, tenantId, token, outcome.succeeded(),
-                    outcome.code(), outcome.message());
-        } catch (Throwable t) {
-            log.error("补偿编排异常，记录 {}", executionId, t);
-            stateWriter.finalizeCompensation(executionId, tenantId, token, false,
-                    ErrorCode.EXECUTION_COMPENSATION_FAILED.name(), summarize(t));
+            Thread.sleep(interval);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
         }
     }
 

@@ -176,7 +176,7 @@ public class ExecutionStateWriter {
     }
 
     /**
-     * 抢占补偿权：FAILED → COMPENSATING，记录补偿触发人与开始时间。
+     * 抢占补偿权：FAILED → COMPENSATING，记录补偿触发人与开始时间，重置尝试次数。
      *
      * @param execution 失败记录
      * @param username  当前登录用户
@@ -190,8 +190,56 @@ public class ExecutionStateWriter {
                 .eq(ExecutionEntity::getStatus, ExecutionStatus.FAILED)
                 .set(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
                 .set(ExecutionEntity::getExecutedBy, username)
-                .set(ExecutionEntity::getStartedAt, now));
+                .set(ExecutionEntity::getStartedAt, now)
+                .set(ExecutionEntity::getCompensateAttempts, 0));
         requireOne(rows);
+    }
+
+    /**
+     * 观察窗未通过后自动抢占补偿权：OBSERVING → COMPENSATING，记录补偿触发人与开始时间，重置尝试次数。
+     *
+     * @param execution 观察中的执行记录
+     * @param username  补偿触发标识（系统自动触发为 system）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void claimObservationForCompensation(ExecutionEntity execution, String username) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, execution.getId())
+                .eq(ExecutionEntity::getTenantId, execution.getTenantId())
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.OBSERVING)
+                .set(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getExecutedBy, username)
+                .set(ExecutionEntity::getStartedAt, now)
+                .set(ExecutionEntity::getCompensateAttempts, 0));
+        requireOne(rows);
+    }
+
+    /**
+     * 补偿失败后持久化一次尝试计数，返回更新后的尝试次数；记录已离开补偿中时不更新。
+     *
+     * @param id       执行记录 ID
+     * @param tenantId 租户 ID
+     * @param token    执行令牌
+     * @return 更新后的补偿尝试次数；未匹配到时返回当前次数兜底
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int incrementCompensateAttempt(String id, String tenantId, String token) {
+        ExecutionEntity current = executions.selectById(id);
+        int currentAttempts = current == null || current.getCompensateAttempts() == null
+                ? 0 : current.getCompensateAttempts();
+        int next = currentAttempts + 1;
+        int rows = executions.update(null, new LambdaUpdateWrapper<ExecutionEntity>()
+                .eq(ExecutionEntity::getId, id)
+                .eq(ExecutionEntity::getTenantId, tenantId)
+                .eq(ExecutionEntity::getExecutionToken, token)
+                .eq(ExecutionEntity::getStatus, ExecutionStatus.COMPENSATING)
+                .set(ExecutionEntity::getCompensateAttempts, next));
+        if (rows != 1) {
+            log.warn("补偿尝试计数记录 {} 回写跳过，影响行数 {}", id, rows);
+            return currentAttempts;
+        }
+        return next;
     }
 
     /**
