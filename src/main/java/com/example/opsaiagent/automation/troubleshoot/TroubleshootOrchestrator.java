@@ -2,7 +2,9 @@ package com.example.opsaiagent.automation.troubleshoot;
 
 import com.example.opsaiagent.agent.core.AgentContext;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
+import com.example.opsaiagent.automation.service.PriorEvidence;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +20,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
 
-/** 排障编排器：总控选路 → 并行只读取证 → 根因综合，全程无写动作，结论必须引用真实证据。 */
+/** 排障编排器：总控选路 → 并行只读取证 → 根因综合，全程无写动作，结论必须引用真实证据。
+ *  综合结论由根因 Worker 依据汇聚证据单次归纳，不在本链路内做观察—假设—验证的 ReAct 循环；
+ *  多步取证的 ReAct 决策归诊断链路 DiagnosisLoop。 */
 @Service
 public class TroubleshootOrchestrator {
     private static final Logger log = LoggerFactory.getLogger(TroubleshootOrchestrator.class);
@@ -67,10 +71,35 @@ public class TroubleshootOrchestrator {
 
     /**
      * 执行完整排障：基线巡检 → 并行专家取证 → 根因综合 → 校验采纳。
+     *
      * @param baseline 当前实际巡检报告
      * @return 根因报告与全部证据
      */
     public TroubleshootReport run(InspectionReport baseline) {
+        return run(baseline, null, List.of());
+    }
+
+    /**
+     * 执行完整排障：基线巡检 → 并行专家取证 → 根因综合 → 校验采纳，编排间隙经回调续期租约。
+     *
+     * @param baseline 当前实际巡检报告
+     * @param renewal 租约续期回调，可为空表示不续期
+     * @return 根因报告与全部证据
+     */
+    public TroubleshootReport run(InspectionReport baseline, TaskLeaseRenewal renewal) {
+        return run(baseline, renewal, List.of());
+    }
+
+    /**
+     * 执行完整排障：基线巡检 → 并行专家取证 → 根因综合 → 校验采纳，参考同服务前序结论证据。
+     *
+     * @param baseline 当前实际巡检报告
+     * @param renewal 租约续期回调，可为空表示不续期
+     * @param priorEvidence 同服务近序任务结论证据
+     * @return 根因报告与全部证据
+     */
+    public TroubleshootReport run(InspectionReport baseline, TaskLeaseRenewal renewal,
+                                  List<PriorEvidence> priorEvidence) {
         long deadline = clock.getAsLong() + Math.clamp(timeoutSeconds, 10, 600) * 1_000_000_000L;
         List<TroubleshootReport.Evidence> evidence = new ArrayList<>();
         evidence.add(new TroubleshootReport.Evidence("e0", "INSPECTION_REPORT", "ORCHESTRATOR",
@@ -79,6 +108,9 @@ public class TroubleshootOrchestrator {
             return completed("NO_ANOMALY", null, "UNKNOWN",
                     "基线巡检未发现规则异常，未触发多路取证", "HIGH", List.of("e0"), "NONE", null,
                     "仅覆盖已配置巡检项，未做深度取证", List.of(), List.copyOf(evidence));
+        }
+        if (renewal != null && !renewal.renew()) {
+            return needsManual("LEASE_LOST", List.of(), evidence);
         }
         List<TroubleshootReport.Step> steps = new ArrayList<>();
         Set<String> selectedAgents = selectForensicWorkers(baseline);
@@ -93,11 +125,15 @@ public class TroubleshootOrchestrator {
         if (clock.getAsLong() >= deadline) {
             return needsManual("TIME_BUDGET_EXHAUSTED", steps, evidence);
         }
+        if (renewal != null && !renewal.renew()) {
+            return needsManual("LEASE_LOST", steps, evidence);
+        }
         RootCauseDecision decision;
         String context;
         try {
             context = mapper.writeValueAsString(Map.of("baseline", baseline,
-                    "evidence", evidence, "availableAgents", collector.agentNames()));
+                    "evidence", evidence, "availableAgents", collector.agentNames(),
+                    "priorEvidence", priorEvidence));
         } catch (Exception failure) {
             return needsManual("CONTEXT_INVALID", steps, evidence);
         }

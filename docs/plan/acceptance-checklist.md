@@ -1,0 +1,68 @@
+# 最小验收记录
+
+> 汇总本地回归命令、真实中间件集成测试前置条件与已知限制。本地 Mock 单测结果不替代端到端验收；未运行的场景不得写成通过。
+
+## 1. 本地回归（不依赖外部中间件）
+
+### 后端（目录 `ops-ai-agent`）
+
+```powershell
+# 干净全量回归（必须 clean，避免增量编译与旧 surefire 报告导致用例数误报）
+.\mvnw.cmd clean test
+```
+
+- 当前基线：1349 用例，Failures 0 / Errors 0 / Skipped 0，BUILD SUCCESS。
+- 单个测试类：`.\mvnw.cmd "-Dtest=XxxTest" test`（PowerShell 下 `-Dtest` 参数须加引号）。
+
+### 前端（目录 `ops-agent-frontend`）
+
+```powershell
+npm test
+npm run build
+```
+
+- 当前基线：10 个测试文件 83 用例全过；生产构建通过（仅既有 chunk >500kB 体积警告）。
+
+## 2. 真实中间件集成测试（*IT，默认不随 `test` 运行）
+
+### 前置条件
+
+- 启动本地 MySQL 8.4、Elasticsearch 8.19.6、Redis 7.4：`docker compose up -d mysql elasticsearch redis`。
+- 按 `.env.example` 注入数据库 / ES / Redis / 模型 / 密钥等环境变量；应用不会自动读取 Compose 的 `.env`。
+- 文本切分 A/B 评测（SplitEvalIT）另需本地 ES 与 `DASHSCOPE_API_KEY`，评测数据集缺失时自动跳过。
+
+### 启用方式
+
+```powershell
+# 接入真实 MySQL / ES 的 *IT（StorageMigrationIT、ChatTurnMySqlIT、KnowledgeTaskMySqlIT）
+.\mvnw.cmd "-Dstorage.live-test=true" test
+
+# 文本切分 A/B 评测（surefire 默认不含 *IT，需显式指定）
+.\mvnw.cmd "-Dtest=SplitEvalIT" test
+```
+
+### 集成测试清单
+
+| 测试类 | 依赖 | 启用条件 |
+| --- | --- | --- |
+| `StorageMigrationIT` | MySQL + ES | `storage.live-test=true` |
+| `ChatTurnMySqlIT` | MySQL | `storage.live-test=true` |
+| `KnowledgeTaskMySqlIT` | MySQL | `storage.live-test=true` |
+| `SplitEvalIT` | ES + Embedding 模型 | 显式 `-Dtest=SplitEvalIT`，数据集缺失自动跳过 |
+
+## 3. 已知限制与未验证项
+
+以下事项本地 Mock 单测未覆盖，需在测试环境单独验收，不得用本地结果推断为通过：
+
+- 真实 MySQL / ES / Redis 全链路联通、连接池与故障重试表现。
+- 真实模型调用、外部精排（Xinference）、邮件 / Webhook 通知投递与鉴权。
+- 多实例并发一致性：任务租约、事件总线为单实例内存实现，不跨实例推送；多实例归属与并发回写未做集群验证。
+- 在途外部动作硬中断撤销：已发出的模型 / 工具调用不保证撤回，取消仅在步骤间隙协同停止。
+- Controller 层未授权 / 越权的端到端 401 / 403 集成断言：当前由 Security 过滤链 + `@PreAuthorize` 保证，拒绝响应由 EntryPoint / AccessDeniedHandler 单测覆盖，完整安全链路集成验证待补。
+- 容器化（CONTAINER）与云服务器（CLOUD）部署通道未接入；当前仅本机 LOCAL 通道在本机真实环境验收过。
+
+## 4. 验收门对照
+
+- 前后端任务诊断接口字段一致；无权限、跨范围访问由服务端拒绝并留审计。
+- 新文档中技术栈、数据库、检索组件与当前模块清单和源码一致。
+- 关键异常路径有自动测试或明确的手工验收记录；不把未验证场景写成通过。

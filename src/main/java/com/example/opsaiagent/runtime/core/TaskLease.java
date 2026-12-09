@@ -56,6 +56,18 @@ public class TaskLease {
     }
 
     /**
+     * 判断租约是否仍在有效期内，不区分归属实例。
+     * 供启动兜底等只按租约有效期判定的场景复用；无租约的老数据按过期处理。
+     *
+     * @param expireAt 租约到期时刻，可为空
+     * @param now      当前 UTC 时刻
+     * @return 租约在有效期内为 true
+     */
+    public boolean isLeaseAlive(LocalDateTime expireAt, LocalDateTime now) {
+        return expireAt != null && expireAt.isAfter(now);
+    }
+
+    /**
      * 租约超时扫描是否启用。
      *
      * @return 启用为 true

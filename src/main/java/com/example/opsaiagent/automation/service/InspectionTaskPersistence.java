@@ -18,6 +18,7 @@ import com.example.opsaiagent.ops.entity.OpsServiceEntity;
 import com.example.opsaiagent.runtime.core.TaskLease;
 import com.example.opsaiagent.runtime.core.TaskStatus;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,8 +28,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** 只负责短事务，采集和模型调用不得置于本服务事务内。 */
 @Slf4j
@@ -125,6 +130,111 @@ public class InspectionTaskPersistence {
     public AgentTaskEntity reload(String id, String tenantId) {
         return tasks.selectOne(new LambdaQueryWrapper<AgentTaskEntity>()
                 .eq(AgentTaskEntity::getId, id).eq(AgentTaskEntity::getTenantId, tenantId));
+    }
+
+    /**
+     * 读取同服务近序终态任务的汇总结论证据，供后续诊断 / 排障链路参考复用。
+     *
+     * @param tenantId 归属租户 ID
+     * @param serviceId 目标服务 ID
+     * @param limit 回灌条数上限
+     * @return 前序结论证据列表，最新优先
+     */
+    @Transactional(readOnly = true, rollbackFor = Exception.class)
+    public List<PriorEvidence> listPriorEvidence(String tenantId, String serviceId, int limit) {
+        int cap = Math.min(Math.max(limit, 1), 10);
+        List<AgentTaskEntity> prior = tasks.selectList(new LambdaQueryWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getTenantId, tenantId)
+                .eq(AgentTaskEntity::getServiceId, serviceId)
+                .in(AgentTaskEntity::getStatus, TaskStatus.isTerminalList())
+                .orderByDesc(AgentTaskEntity::getCreatedAt).orderByDesc(AgentTaskEntity::getId)
+                .last("LIMIT " + cap));
+        if (prior.isEmpty()) {
+            return List.of();
+        }
+        Map<String, AgentTaskEntity> byId = prior.stream()
+                .collect(Collectors.toMap(AgentTaskEntity::getId, task -> task));
+        List<String> taskIds = new ArrayList<>(byId.keySet());
+        List<AgentEvidenceEntity> reports = evidence.selectList(new LambdaQueryWrapper<AgentEvidenceEntity>()
+                .eq(AgentEvidenceEntity::getTenantId, tenantId)
+                .in(AgentEvidenceEntity::getTaskId, taskIds)
+                .in(AgentEvidenceEntity::getEvidenceType,
+                        List.of("INSPECTION_REPORT", "DIAGNOSIS_REPORT", "TROUBLESHOOT_REPORT")));
+        List<PriorEvidence> result = new ArrayList<>();
+        for (AgentEvidenceEntity item : reports) {
+            AgentTaskEntity task = byId.get(item.getTaskId());
+            if (task == null) {
+                continue;
+            }
+            result.add(new PriorEvidence(task.getTaskType(), task.getStatus(), task.getOutcome(),
+                    summarize(item), item.getObservedAt()));
+        }
+        return result;
+    }
+
+    /**
+     * 判断同租户同服务是否仍存在执行中的诊断任务，用于告警自动触发前去重，避免重复诊断。
+     *
+     * @param tenantId 归属租户 ID
+     * @param serviceId 目标服务登记 ID
+     * @return 存在执行中 DIAGNOSIS 任务为 true
+     */
+    @Transactional(readOnly = true, rollbackFor = Exception.class)
+    public boolean existsActiveDiagnosis(String tenantId, String serviceId) {
+        Long count = tasks.selectCount(new LambdaQueryWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getTenantId, tenantId)
+                .eq(AgentTaskEntity::getServiceId, serviceId)
+                .eq(AgentTaskEntity::getTaskType, "DIAGNOSIS")
+                .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING));
+        return count != null && count > 0;
+    }
+
+    /**
+     * 从汇总报告载荷提取简短摘要，按证据类型取对应结论字段。
+     *
+     * @param item 已持久化的汇总证据
+     * @return 脱敏后的结论摘要，最长 500 字符
+     */
+    private String summarize(AgentEvidenceEntity item) {
+        try {
+            JsonNode node = mapper.readTree(item.getPayload());
+            String text = switch (item.getEvidenceType()) {
+                case "DIAGNOSIS_REPORT" -> text(node, "summary");
+                case "TROUBLESHOOT_REPORT" -> text(node, "rootCause");
+                default -> text(node, "status");
+            };
+            return text.length() > 500 ? text.substring(0, 500) : text;
+        } catch (Exception invalid) {
+            return "";
+        }
+    }
+
+    /** 读取 JSON 文本字段，缺失返回空串。 */
+    private String text(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value == null || value.isNull() ? "" : value.asText("");
+    }
+
+    /**
+     * 落一条步骤级工具证据，挂到对应步骤行；与汇总报告证据分属不同步骤与类型。
+     *
+     * @param task 本轮任务
+     * @param step 已落库的步骤行
+     * @param evidenceType 工具动作或专家动作标识
+     * @param payload 脱敏结构化结果 JSON
+     * @param observedAt 证据采集时刻
+     */
+    private void insertStepEvidence(AgentTaskEntity task, AgentStepEntity step, String evidenceType,
+                                    String payload, LocalDateTime observedAt) {
+        AgentEvidenceEntity item = new AgentEvidenceEntity();
+        item.setId(id());
+        item.setTenantId(task.getTenantId());
+        item.setTaskId(task.getId());
+        item.setStepId(step.getId());
+        item.setEvidenceType(evidenceType);
+        item.setPayload(payload);
+        item.setObservedAt(observedAt);
+        requireOne(evidence.insert(item));
     }
 
     /**
@@ -232,6 +342,7 @@ public class InspectionTaskPersistence {
             step.setStartedAt(time);
             step.setCompletedAt(time);
             requireOne(steps.insert(step));
+            insertStepEvidence(task, step, observed.action(), mapper.writeValueAsString(collected.data()), time);
         }
         AgentEvidenceEntity item = new AgentEvidenceEntity();
         item.setId(id());
@@ -280,6 +391,7 @@ public class InspectionTaskPersistence {
             step.setStartedAt(time);
             step.setCompletedAt(time);
             requireOne(steps.insert(step));
+            insertStepEvidence(task, step, observed.action(), mapper.writeValueAsString(collected.data()), time);
         }
         AgentEvidenceEntity item = new AgentEvidenceEntity();
         item.setId(id());

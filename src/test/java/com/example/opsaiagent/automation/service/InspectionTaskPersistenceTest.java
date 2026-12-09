@@ -223,9 +223,40 @@ class InspectionTaskPersistenceTest {
         assertThat(step.getValue().getStepNo()).isEqualTo(2);
         assertThat(step.getValue().getSkill()).isEqualTo("LOGS");
         ArgumentCaptor<AgentEvidenceEntity> items = ArgumentCaptor.forClass(AgentEvidenceEntity.class);
-        verify(evidence, times(2)).insert(items.capture());
+        verify(evidence, times(3)).insert(items.capture());
         assertThat(items.getAllValues()).extracting(AgentEvidenceEntity::getEvidenceType)
-                .containsExactly("INSPECTION_REPORT", "DIAGNOSIS_REPORT");
+                .containsExactly("INSPECTION_REPORT", "LOGS", "DIAGNOSIS_REPORT");
         verify(transactions).commit(any());
+    }
+
+    /**
+     * 前序结论证据按同服务终态任务回读，摘要取自诊断报告 summary 字段。
+     * 无入参。
+     * @throws Exception 序列化失败
+     */
+    @Test
+    void listsPriorEvidenceFromTerminalTasks() throws Exception {
+        AgentTaskEntity prior = new AgentTaskEntity();
+        prior.setId("t1");
+        prior.setTenantId("tenant-a");
+        prior.setServiceId("service-id");
+        prior.setTaskType("DIAGNOSIS");
+        prior.setStatus("SUCCEEDED");
+        prior.setOutcome("ABNORMAL");
+        when(tasks.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(prior));
+
+        AutonomousDiagnosisReport diagnosis = new AutonomousDiagnosisReport(
+                "COMPLETED", "AGENT_FINISHED", "慢 SQL 占满连接池", "证据不足", List.of("e0"), List.of(), List.of());
+        AgentEvidenceEntity report = new AgentEvidenceEntity();
+        report.setTaskId("t1");
+        report.setEvidenceType("DIAGNOSIS_REPORT");
+        report.setPayload(mapper.writeValueAsString(diagnosis));
+        when(evidence.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(report));
+
+        List<PriorEvidence> priorList = persistence.listPriorEvidence("tenant-a", "service-id", 5);
+        assertThat(priorList).hasSize(1);
+        assertThat(priorList.get(0).taskType()).isEqualTo("DIAGNOSIS");
+        assertThat(priorList.get(0).status()).isEqualTo("SUCCEEDED");
+        assertThat(priorList.get(0).summary()).isEqualTo("慢 SQL 占满连接池");
     }
 }

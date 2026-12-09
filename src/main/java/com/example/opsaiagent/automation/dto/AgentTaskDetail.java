@@ -3,6 +3,7 @@ package com.example.opsaiagent.automation.dto;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
 import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,10 +48,11 @@ public record AgentTaskDetail(String id, String serviceId, String taskType, Stri
      * @param report 原结构化巡检报告
      * @param diagnosisReport 独立诊断报告，非诊断证据时为空
      * @param troubleshootReport 多 Agent 排障报告，非排障证据时为空
+     * @param data 步骤级工具证据的结构化结果，报告类证据为空
      */
     public record Evidence(String id, String stepId, String evidenceType,
                            LocalDateTime observedAt, InspectionReport report,
                            AutonomousDiagnosisReport diagnosisReport,
-                           TroubleshootReport troubleshootReport) {
+                           TroubleshootReport troubleshootReport, JsonNode data) {
     }
 }

@@ -8,6 +8,7 @@ import com.example.opsaiagent.alert.mapper.AlertEventMapper;
 import com.example.opsaiagent.alert.mapper.AlertRuleMapper;
 import com.example.opsaiagent.diagnosis.entity.DiagnosisRecordEntity;
 import com.example.opsaiagent.diagnosis.service.DiagnosisService;
+import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
 import com.example.opsaiagent.maintenance.service.MaintenanceWindowService;
 import com.example.opsaiagent.metrics.dto.MetricPoint;
 import com.example.opsaiagent.metrics.store.MetricSampleStore;
@@ -65,6 +66,9 @@ class AlertEvaluatorTest {
 
     @Mock
     private DiagnosisService diagnosisService;
+
+    @Mock
+    private AutonomousDiagnosisService diagnosisTrigger;
 
     @Mock
     private MaintenanceWindowService maintenanceWindowService;
@@ -133,8 +137,9 @@ class AlertEvaluatorTest {
         assertThat(inserted.getFiredAt()).isNotNull();
         verify(throttle).recordFired(1L, NOW);
         verify(throttle).recordEvent(isNull(), eq("svc-a"), eq(NOW));
-        // 闭环编排（T18）：快照生成成功 → LLM 诊断 → 通知（带诊断结果）
+        // 闭环编排（T18）：快照生成成功 → 受控诊断任务移交后台 → LLM 诊断 → 通知（带诊断结果）
         verify(snapshotService).buildAndSave(inserted);
+        verify(diagnosisTrigger).triggerForAlert(isNull(), eq("svc-a"), anyString());
         verify(diagnosisService).diagnose(snap);
         verify(notificationCenter).sendOnEvent(eq(inserted), any());
     }
@@ -379,6 +384,7 @@ class AlertEvaluatorTest {
         assertThat(inserted.getSilencedReason()).startsWith(MaintenanceWindowService.SILENCE_REASON_PREFIX);
         verify(notificationCenter, never()).sendOnEvent(any(), any());
         verify(snapshotService, never()).buildAndSave(any());
+        verify(diagnosisTrigger, never()).triggerForAlert(any(), any(), any());
     }
 
     @Test

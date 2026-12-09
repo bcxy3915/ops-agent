@@ -186,4 +186,16 @@ class TroubleshootOrchestratorTest {
         verify(collector).collectAll(any(), anyLong(), captor.capture());
         assertThat(captor.getValue()).isEmpty();
     }
+
+    /**
+     * 租约续期未命中时停止本轮并转人工，不继续取证综合。
+     * 无入参。
+     */
+    @Test
+    void leaseLostStopsAfterRenewalFailure() {
+        when(collector.collectAll(any(), anyLong(), any())).thenReturn(List.of());
+        var report = orchestrator(() -> 0L).run(abnormal(), () -> false);
+        assertThat(report.status()).isEqualTo("NEEDS_MANUAL");
+        assertThat(report.reason()).isEqualTo("LEASE_LOST");
+    }
 }

@@ -1,6 +1,9 @@
 package com.example.opsaiagent.automation.diagnosis;
 
+import com.example.opsaiagent.agent.core.AgentContext;
+import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -10,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -178,5 +182,57 @@ class DiagnosisLoopTest {
             return new DiagnosisDecision("FINISH", "", "过期结论", "e0", "");
         });
         assertThat(timed.run(baseline("ABNORMAL")).reason()).isEqualTo("TIME_BUDGET_EXHAUSTED");
+    }
+
+    /**
+     * 总控选中能力域后，未选中动作不进入诊断目录。
+     * 无入参。
+     */
+    @Test
+    void supervisorSelectionFiltersCatalog() {
+        SupervisorRouter router = mock(SupervisorRouter.class);
+        when(router.selectForensicWorkers(any(AgentContext.class)))
+                .thenReturn(List.of("METRIC_ANALYST", "LOG_ANALYST"));
+        DiagnosisLoop routed = new DiagnosisLoop(agent, tools, new ObjectMapper(), router, () -> 0L);
+        when(tools.catalog("svc")).thenReturn(Map.of(
+                "METRIC_WINDOW", List.of("process.cpu.usage"),
+                "LOGS", List.of("main"),
+                "BUSINESS_PROBE", List.of("catalog")));
+        when(agent.decide(anyString())).thenReturn(
+                new DiagnosisDecision("BUSINESS_PROBE", "catalog", "未选中动作", "", ""));
+        var result = routed.run(baseline("ABNORMAL"));
+        assertThat(result.reason()).isEqualTo("TOOL_NOT_ALLOWED");
+        assertThat(result.steps()).isEmpty();
+    }
+
+    /**
+     * 总控选路异常时降级全量目录，不阻断诊断。
+     * 无入参。
+     */
+    @Test
+    void supervisorFailureFallsBackToAll() {
+        SupervisorRouter router = mock(SupervisorRouter.class);
+        when(router.selectForensicWorkers(any(AgentContext.class))).thenThrow(new RuntimeException("model down"));
+        DiagnosisLoop routed = new DiagnosisLoop(agent, tools, new ObjectMapper(), router, () -> 0L);
+        when(tools.catalog("svc")).thenReturn(Map.of("LOGS", List.of("main")));
+        when(tools.execute("svc", "LOGS", "main", 2)).thenReturn(Map.of("pattern", "x"));
+        when(agent.decide(anyString())).thenReturn(
+                new DiagnosisDecision("LOGS", "main", "查日志", "", ""),
+                new DiagnosisDecision("FINISH", "", "结论", "e0,e1", ""));
+        var result = routed.run(baseline("ABNORMAL"));
+        assertThat(result.reason()).isEqualTo("AGENT_FINISHED");
+    }
+
+    /**
+     * 租约续期未命中时停止本轮并转人工，不继续取证。
+     * 无入参。
+     */
+    @Test
+    void leaseLostStopsLoop() {
+        TaskLeaseRenewal renewal = () -> false;
+        when(tools.catalog("svc")).thenReturn(Map.of());
+        var result = loop.run(baseline("ABNORMAL"), renewal);
+        assertThat(result.reason()).isEqualTo("LEASE_LOST");
+        assertThat(result.steps()).isEmpty();
     }
 }

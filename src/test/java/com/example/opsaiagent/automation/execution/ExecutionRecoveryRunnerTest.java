@@ -1,5 +1,8 @@
 package com.example.opsaiagent.automation.execution;
 
+import com.example.opsaiagent.common.config.InstanceIdentity;
+import com.example.opsaiagent.runtime.core.TaskLease;
+import com.example.opsaiagent.runtime.core.TaskRuntimeProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -17,7 +20,9 @@ class ExecutionRecoveryRunnerTest {
 
     private final ExecutionMapper executions = mock(ExecutionMapper.class);
     private final ExecutionStateWriter stateWriter = mock(ExecutionStateWriter.class);
-    private final ExecutionRecoveryRunner runner = new ExecutionRecoveryRunner(executions, stateWriter);
+    private final TaskLease taskLease = new TaskLease(new TaskRuntimeProperties(),
+            new InstanceIdentity("instance-A"));
+    private final ExecutionRecoveryRunner runner = new ExecutionRecoveryRunner(executions, stateWriter, taskLease);
 
     /**
      * 无租约（老数据）或租约过期的遗留记录标记为 UNKNOWN。

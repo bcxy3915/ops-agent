@@ -7,7 +7,7 @@
 | 链路 | HTML 图 | 说明 |
 |---|---|---|
 | 对话问答与 RAG/工具链路 | [chat-rag-tool-flow.html](./chat-rag-tool-flow.html) | 登录鉴权、会话、查询改写、混合检索、模型/Prompt、只读工具、SSE 答案与引用落库 |
-| 告警诊断闭环链路 | [alert-diagnosis-flow.html](./alert-diagnosis-flow.html) | 指标采样、规则评估、事件落库、快照、诊断、通知/升级、人工处置 |
+| 告警诊断闭环链路 | [alert-diagnosis-flow.html](./alert-diagnosis-flow.html) | 指标采样、规则评估、事件落库、快照、轻量诊断记录与受控诊断任务、通知/升级、人工处置 |
 | 知识入库与审核链路 | [knowledge-ingest-review-flow.html](./knowledge-ingest-review-flow.html) | 上传/在线创建/内置加载、解析切分、审核、异步索引、ES 投递、命中与质量统计 |
 | RBAC 租户/部门/用户链路 | [rbac-tenant-dept-user-flow.html](./rbac-tenant-dept-user-flow.html) | 平台/租户/部门/用户/角色/权限码、登录上下文、路由按钮、服务端数据范围与审计 |
 | 服务诊断任务链路 | [service-diagnosis-task-flow.html](./service-diagnosis-task-flow.html) | 服务入口、权限校验、只读诊断/巡检、任务步骤证据持久化、报告回看 |

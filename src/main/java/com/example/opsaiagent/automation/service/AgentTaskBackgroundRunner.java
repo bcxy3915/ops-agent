@@ -9,12 +9,14 @@ import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.inspection.service.InspectionService;
 import com.example.opsaiagent.runtime.core.TaskEventBus;
+import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 
@@ -70,10 +72,11 @@ public class AgentTaskBackgroundRunner {
             return;
         }
         persistence.renewLease(current);
+        TaskLeaseRenewal renewal = () -> persistence.renewLease(current) > 0;
         try {
             switch (current.getTaskType() == null ? "" : current.getTaskType()) {
-                case "TROUBLESHOOT" -> runTroubleshoot(current);
-                case "DIAGNOSIS" -> runDiagnosis(current);
+                case "TROUBLESHOOT" -> runTroubleshoot(current, renewal);
+                case "DIAGNOSIS" -> runDiagnosis(current, renewal);
                 default -> runInspection(current);
             }
         } catch (Exception failure) {
@@ -126,14 +129,15 @@ public class AgentTaskBackgroundRunner {
      *
      * @param task 任务记录
      */
-    private void runTroubleshoot(AgentTaskEntity task) throws JsonProcessingException {
+    private void runTroubleshoot(AgentTaskEntity task, TaskLeaseRenewal renewal) throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
         if (cancelRequested(task)) {
             persistence.finalizeCanceled(task);
             return;
         }
-        TroubleshootReport report = troubleshootOrchestrator.run(baseline);
+        List<PriorEvidence> prior = persistence.listPriorEvidence(task.getTenantId(), task.getServiceId(), 5);
+        TroubleshootReport report = troubleshootOrchestrator.run(baseline, renewal, prior);
         persistence.completeTroubleshoot(task, baseline, report);
         try {
             recommendations.create(task, report);
@@ -147,14 +151,15 @@ public class AgentTaskBackgroundRunner {
      *
      * @param task 任务记录
      */
-    private void runDiagnosis(AgentTaskEntity task) throws JsonProcessingException {
+    private void runDiagnosis(AgentTaskEntity task, TaskLeaseRenewal renewal) throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
         if (cancelRequested(task)) {
             persistence.finalizeCanceled(task);
             return;
         }
-        AutonomousDiagnosisReport result = diagnosisLoop.run(baseline);
+        List<PriorEvidence> prior = persistence.listPriorEvidence(task.getTenantId(), task.getServiceId(), 5);
+        AutonomousDiagnosisReport result = diagnosisLoop.run(baseline, renewal, prior);
         persistence.completeDiagnosis(task, baseline, result);
     }
 

@@ -1,7 +1,8 @@
 package com.example.opsaiagent.automation.execution;
 
-import com.example.opsaiagent.automation.execution.config.LeaseProperties;
 import com.example.opsaiagent.common.config.InstanceIdentity;
+import com.example.opsaiagent.runtime.core.TaskLease;
+import com.example.opsaiagent.runtime.core.TaskRuntimeProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -19,10 +20,10 @@ class ExecutionTimeoutTaskTest {
 
     private final ExecutionMapper executionMapper = mock(ExecutionMapper.class);
     private final ExecutionStateWriter stateWriter = mock(ExecutionStateWriter.class);
-    private final LeaseProperties properties = new LeaseProperties();
-    private final InstanceIdentity instanceIdentity = new InstanceIdentity("instance-A");
+    private final TaskLease taskLease = new TaskLease(new TaskRuntimeProperties(),
+            new InstanceIdentity("instance-A"));
     private final ExecutionTimeoutTask task =
-            new ExecutionTimeoutTask(executionMapper, stateWriter, properties, instanceIdentity);
+            new ExecutionTimeoutTask(executionMapper, stateWriter, taskLease);
 
     private final LocalDateTime past = LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1);
     private final LocalDateTime future = LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5);

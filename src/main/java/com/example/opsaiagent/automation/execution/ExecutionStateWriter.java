@@ -1,10 +1,10 @@
 package com.example.opsaiagent.automation.execution;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.example.opsaiagent.automation.execution.config.LeaseProperties;
 import com.example.opsaiagent.common.config.InstanceIdentity;
 import com.example.opsaiagent.common.error.ErrorCode;
 import com.example.opsaiagent.exception.BusinessException;
+import com.example.opsaiagent.runtime.core.TaskLease;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.Duration;
 import java.util.Collection;
 
 /**
@@ -32,7 +31,7 @@ public class ExecutionStateWriter {
     private static final String CANCELED_NOTE = "人工取消请求已在步骤间隙协同停止；若外部动作已发出，目标实例状态需人工核对。";
 
     private final ExecutionMapper executions;
-    private final LeaseProperties leaseProperties;
+    private final TaskLease taskLease;
     private final InstanceIdentity instanceIdentity;
     private final ExecutionEventBus eventBus;
 
@@ -42,7 +41,7 @@ public class ExecutionStateWriter {
      * @return 租约到期时刻，UTC
      */
     private LocalDateTime leaseExpireAt() {
-        return LocalDateTime.now(ZoneOffset.UTC).plus(Duration.ofMillis(leaseProperties.getTimeoutMs()));
+        return taskLease.expireAt();
     }
 
     /**

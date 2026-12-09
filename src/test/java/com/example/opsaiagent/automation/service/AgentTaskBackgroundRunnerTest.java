@@ -1,5 +1,6 @@
 package com.example.opsaiagent.automation.service;
 
+import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisReport;
 import com.example.opsaiagent.automation.diagnosis.DiagnosisLoop;
 import com.example.opsaiagent.automation.entity.AgentTaskEntity;
 import com.example.opsaiagent.automation.recommendation.RecommendationService;
@@ -111,5 +112,21 @@ class AgentTaskBackgroundRunnerTest {
 
         verify(persistence).fail(task);
         verify(persistence, never()).complete(any(), any());
+    }
+
+    @Test
+    void diagnosisRenewsLeaseDuringOrchestration() throws Exception {
+        task.setTaskType("DIAGNOSIS");
+        InspectionReport report = new InspectionReport("svc", "mall", 1, 2, "ABNORMAL", List.of(), List.of());
+        when(inspection.inspect("svc")).thenReturn(report);
+        AutonomousDiagnosisReport diagnosis = new AutonomousDiagnosisReport(
+                "COMPLETED", "AGENT_FINISHED", "结论", "", List.of("e0"), List.of(), List.of());
+        when(loop.run(any(), any(), any())).thenReturn(diagnosis);
+
+        runner.submit(task);
+
+        verify(persistence).renewLease(task);
+        verify(loop).run(any(), any(), any());
+        verify(persistence).completeDiagnosis(task, report, diagnosis);
     }
 }

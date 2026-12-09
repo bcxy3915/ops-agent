@@ -105,21 +105,20 @@ public class AgentTaskQueryService {
      */
     private AgentTaskDetail.Evidence toEvidence(AgentEvidenceEntity item) {
         try {
-            if ("DIAGNOSIS_REPORT".equals(item.getEvidenceType())) {
-                return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
-                        item.getObservedAt(), null,
-                        mapper.readValue(item.getPayload(), AutonomousDiagnosisReport.class), null);
-            }
-            if ("TROUBLESHOOT_REPORT".equals(item.getEvidenceType())) {
-                return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
-                        item.getObservedAt(), null, null,
-                        mapper.readValue(item.getPayload(), TroubleshootReport.class));
-            }
-            if (!"INSPECTION_REPORT".equals(item.getEvidenceType())) {
-                throw new BusinessException(ErrorCode.AGENT_TASK_STATE_INVALID);
-            }
-            return new AgentTaskDetail.Evidence(item.getId(), item.getStepId(), item.getEvidenceType(),
-                    item.getObservedAt(), mapper.readValue(item.getPayload(), InspectionReport.class), null, null);
+            return switch (item.getEvidenceType()) {
+                case "DIAGNOSIS_REPORT" -> new AgentTaskDetail.Evidence(item.getId(), item.getStepId(),
+                        item.getEvidenceType(), item.getObservedAt(), null,
+                        mapper.readValue(item.getPayload(), AutonomousDiagnosisReport.class), null, null);
+                case "TROUBLESHOOT_REPORT" -> new AgentTaskDetail.Evidence(item.getId(), item.getStepId(),
+                        item.getEvidenceType(), item.getObservedAt(), null, null,
+                        mapper.readValue(item.getPayload(), TroubleshootReport.class), null);
+                case "INSPECTION_REPORT" -> new AgentTaskDetail.Evidence(item.getId(), item.getStepId(),
+                        item.getEvidenceType(), item.getObservedAt(),
+                        mapper.readValue(item.getPayload(), InspectionReport.class), null, null, null);
+                default -> new AgentTaskDetail.Evidence(item.getId(), item.getStepId(),
+                        item.getEvidenceType(), item.getObservedAt(), null, null, null,
+                        mapper.readTree(item.getPayload()));
+            };
         } catch (JsonProcessingException invalidEvidence) {
             throw new BusinessException(ErrorCode.AGENT_TASK_STATE_INVALID, "任务证据格式无效");
         }
