@@ -13,6 +13,9 @@ import com.example.opsaiagent.alert.mapper.AlertRuleMapper;
 import com.example.opsaiagent.audit.entity.AuditLogEntity;
 import com.example.opsaiagent.audit.enums.AuditOperation;
 import com.example.opsaiagent.audit.service.AuditLogService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
+import com.example.opsaiagent.alert.config.AlertAutoTriggerProperties;
+import com.example.opsaiagent.maintenance.service.MaintenanceWindowService;
 import com.example.opsaiagent.notification.service.NotificationCenter;
 import com.example.opsaiagent.oncall.service.OncallMemberService;
 import com.example.opsaiagent.rbac.context.RbacContextSnapshot;
@@ -48,6 +51,9 @@ public class AlertEscalationService {
     private final AuditLogService auditLogService;
     private final OncallMemberService oncallMemberService;
     private final NotificationCenter notificationCenter;
+    private final TroubleshootService troubleshootTrigger;
+    private final AlertAutoTriggerProperties autoTrigger;
+    private final MaintenanceWindowService maintenanceWindowService;
 
     /**
      * 定时扫描：升级 + 静默到期恢复（规格 4.4：30s）
@@ -129,6 +135,7 @@ public class AlertEscalationService {
      * 执行升级：更新事件级别 + 写升级记录 + 审计
      */
     private void escalate(AlertEventEntity event, AlertRuleEscalationLevelEntity level, LocalDateTime now) {
+        int oldLevel = event.getEscalationLevel() == null ? 0 : event.getEscalationLevel();
         event.setEscalationLevel(level.getLevelNo());
         event.setEscalatedAt(now);
         event.setUpdatedAt(now);
@@ -180,5 +187,31 @@ public class AlertEscalationService {
         }
 
         log.info("告警事件 {} 自动升级到级别 {}（{}），收件人 {}", event.getId(), level.getLevelNo(), reason, recipientDesc);
+
+        // 升级越过自动排障门槛时补触发受控排障；仅在首次越门槛那一刻触发一次，在途诊断/排障由触发器去重
+        maybeTriggerTroubleshootAfterEscalation(event, oldLevel, level.getLevelNo(), now);
+    }
+
+    /**
+     * 升级越过自动排障门槛后补触发受控排障。
+     * 仅当旧级别低于门槛、新级别达到或超过门槛时触发一次；沿用自动排障开关、最低级别门槛与维护窗口判断，
+     * 同服务已有活跃诊断或排障任务时由排障触发器去重跳过。触发异常只记告警，不回滚升级主流程。
+     */
+    private void maybeTriggerTroubleshootAfterEscalation(AlertEventEntity event, int oldLevel, int newLevel, LocalDateTime now) {
+        if (!autoTrigger.isEnabled()) {
+            return;
+        }
+        int minLevel = autoTrigger.getMinEscalationLevel();
+        if (!(oldLevel < minLevel && newLevel >= minLevel)) {
+            return;
+        }
+        if (maintenanceWindowService.isServiceInWindow(event.getTenantId(), event.getService(), now)) {
+            return;
+        }
+        try {
+            troubleshootTrigger.triggerForAlert(event.getTenantId(), event.getService(), String.valueOf(event.getId()));
+        } catch (Exception e) {
+            log.warn("升级后受控排障任务创建失败 eventId={}: {}", event.getId(), e.getMessage());
+        }
     }
 }

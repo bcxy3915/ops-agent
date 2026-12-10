@@ -12,6 +12,9 @@ import com.example.opsaiagent.alert.mapper.AlertRuleMapper;
 import com.example.opsaiagent.audit.entity.AuditLogEntity;
 import com.example.opsaiagent.audit.enums.AuditOperation;
 import com.example.opsaiagent.audit.service.AuditLogService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
+import com.example.opsaiagent.alert.config.AlertAutoTriggerProperties;
+import com.example.opsaiagent.maintenance.service.MaintenanceWindowService;
 import com.example.opsaiagent.notification.service.NotificationCenter;
 import com.example.opsaiagent.oncall.service.OncallMemberService;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +31,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -65,6 +69,12 @@ class AlertEscalationServiceTest {
     private OncallMemberService oncallMemberService;
     @Mock
     private NotificationCenter notificationCenter;
+    @Mock
+    private TroubleshootService troubleshootTrigger;
+    @Mock
+    private AlertAutoTriggerProperties autoTrigger;
+    @Mock
+    private MaintenanceWindowService maintenanceWindowService;
 
     @InjectMocks
     private AlertEscalationService service;
@@ -320,5 +330,107 @@ class AlertEscalationServiceTest {
 
         verify(escalationMapper, never()).insert(any(AlertEscalationRecordEntity.class));
         verify(auditLogService, never()).save(any(AuditLogEntity.class));
+    }
+
+    // ==================== 升级越门槛补触发排障 ====================
+
+    @Test
+    @DisplayName("升级越门槛：开关开启且 0→1 达到门槛、非维护窗时补触发排障")
+    void escalate_triggersTroubleshootWhenCrossingThreshold() {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
+        when(maintenanceWindowService.isServiceInWindow(anyString(), anyString(), any())).thenReturn(false);
+        when(ruleMapper.selectList(any(Wrapper.class))).thenReturn(List.of(rule(1L)));
+        when(levelMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(level(1, 300, "UNACKNOWLEDGED", "OPERATOR")));
+        AlertEventEntity e = event(20L, 1L, "FIRING", LocalDateTime.now().minusMinutes(10));
+        e.setTenantId("t-x");
+        e.setService("svc-a");
+        when(eventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(e));
+
+        service.scanAndEscalate();
+
+        verify(troubleshootTrigger).triggerForAlert("t-x", "svc-a", "20");
+    }
+
+    @Test
+    @DisplayName("升级越门槛：开关关闭时不补触发排障")
+    void escalate_disabledByDefault_noTroubleshoot() {
+        when(autoTrigger.isEnabled()).thenReturn(false);
+        when(ruleMapper.selectList(any(Wrapper.class))).thenReturn(List.of(rule(1L)));
+        when(levelMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(level(1, 300, "UNACKNOWLEDGED", "OPERATOR")));
+        AlertEventEntity e = event(21L, 1L, "FIRING", LocalDateTime.now().minusMinutes(10));
+        e.setTenantId("t-x");
+        e.setService("svc-a");
+        when(eventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(e));
+
+        service.scanAndEscalate();
+
+        verify(troubleshootTrigger, never()).triggerForAlert(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("升级越门槛：已在门槛之上（1→2）不重复补触发排障")
+    void escalate_alreadyAboveThreshold_noRepeatTrigger() {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
+        when(ruleMapper.selectList(any(Wrapper.class))).thenReturn(List.of(rule(1L)));
+        when(levelMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(
+                        level(1, 300, "UNACKNOWLEDGED", "OPERATOR"),
+                        level(2, 600, "UNACKNOWLEDGED", "ADMIN")));
+        AlertEventEntity e = event(22L, 1L, "FIRING", LocalDateTime.now().minusMinutes(20));
+        e.setTenantId("t-x");
+        e.setService("svc-a");
+        e.setEscalationLevel(1);
+        when(eventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(e));
+
+        service.scanAndEscalate();
+
+        assertThat(e.getEscalationLevel()).isEqualTo(2);
+        verify(troubleshootTrigger, never()).triggerForAlert(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("升级越门槛：维护窗口内不补触发排障")
+    void escalate_inMaintenanceWindow_noTroubleshoot() {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
+        when(maintenanceWindowService.isServiceInWindow(anyString(), anyString(), any())).thenReturn(true);
+        when(ruleMapper.selectList(any(Wrapper.class))).thenReturn(List.of(rule(1L)));
+        when(levelMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(level(1, 300, "UNACKNOWLEDGED", "OPERATOR")));
+        AlertEventEntity e = event(23L, 1L, "FIRING", LocalDateTime.now().minusMinutes(10));
+        e.setTenantId("t-x");
+        e.setService("svc-a");
+        when(eventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(e));
+
+        service.scanAndEscalate();
+
+        verify(troubleshootTrigger, never()).triggerForAlert(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("升级越门槛：排障触发器异常不影响升级主流程")
+    void escalate_troubleshootFailureDoesNotBreakFlow() {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
+        when(maintenanceWindowService.isServiceInWindow(anyString(), anyString(), any())).thenReturn(false);
+        when(ruleMapper.selectList(any(Wrapper.class))).thenReturn(List.of(rule(1L)));
+        when(levelMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(level(1, 300, "UNACKNOWLEDGED", "OPERATOR")));
+        AlertEventEntity e = event(24L, 1L, "FIRING", LocalDateTime.now().minusMinutes(10));
+        e.setTenantId("t-x");
+        e.setService("svc-a");
+        when(eventMapper.selectList(any(Wrapper.class))).thenReturn(List.of(e));
+        doThrow(new RuntimeException("troubleshoot down")).when(troubleshootTrigger)
+                .triggerForAlert(any(), any(), any());
+
+        service.scanAndEscalate();
+
+        assertThat(e.getEscalationLevel()).isEqualTo(1);
+        verify(escalationMapper).insert(any(AlertEscalationRecordEntity.class));
+        verify(auditLogService).save(any(AuditLogEntity.class));
     }
 }
