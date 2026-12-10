@@ -426,7 +426,7 @@ ON DUPLICATE KEY UPDATE `user_id` = `oncall_member`.`user_id`;
 -- ------------------------------------------------------------
 INSERT INTO `knowledge_document` (`id`, `title`, `doc_type`, `layer`, `trust_status`, `version`, `owner`, `service_ids`, `tags`, `hit_count`, `source`, `file_path`, `raw_content`, `chunk_count`, `submitted_at`, `last_review_at`, `effective_at`, `review_at`, `review_status`, `review_level`, `reviewed_by`, `reviewed_at`, `conflict_status`, `visibility`, `publish_status`, `published_at`, `tenant_id`, `dept_id`)
 VALUES
-    (1, 'order-db 连接池堆积排查手册', 'MARKDOWN', 'PRIVATE', 'VERIFIED', 1, 'zhangwei', '["order-db"]', '["数据库","连接池"]', 0, 'manual:pool.md', 'upload:pool.md', '## 现象\nHikariCP pending 等待线程数持续大于 0。\n## 排查\n1. 查看慢查询与长事务；2. 检查连接是否泄漏；3. 评估连接池上限。', 0, NOW(), NOW(), NOW(), DATE_ADD(NOW(), INTERVAL 180 DAY), 'APPROVED', 'NONE', 'zhangwei', NOW(), 'NONE', 'TENANT', 'PUBLISHED', NOW(), 't-xinghai', 4)
+    (1, 'order-db 连接池堆积排查手册', 'MARKDOWN', 'PRIVATE', 'VERIFIED', 1, 'zhangwei', '["order-db"]', '["数据库","连接池"]', 0, 'manual:pool.md', 'upload:pool.md', '## 现象\nHikariCP pending 等待线程数持续大于 0。\n## 排查\n1. 查看慢查询与长事务；2. 检查连接是否泄漏；3. 评估连接池上限。', 0, NOW(), NOW(), NOW(), DATE_ADD(NOW(), INTERVAL 180 DAY), 'APPROVED', 'NONE', 'zhangwei', NOW(), 'NONE', 'TENANT', 'UNPUBLISHED', NULL, 't-xinghai', 4)
 ON DUPLICATE KEY UPDATE `title` = `knowledge_document`.`title`;
 
 -- 17.1 文档版本快照

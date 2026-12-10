@@ -93,6 +93,7 @@ public class NotificationChannelController {
 
     @Operation(summary = "测试发送", description = "向渠道发送一条测试通知，返回发送记录；需要 notification:manage")
     @RateLimit(key = "notificationWrite", limit = 10, period = 60, dimension = RateLimit.Dimension.USER)
+    @AuditLog(operation = "TEST_NOTIFICATION_CHANNEL", description = "发送渠道测试通知")
     @PostMapping("/{id}/test")
     @PreAuthorize("hasAuthority('notification:manage')")
     public ApiResponse<NotificationRecordResponse> test(@PathVariable Long id) {

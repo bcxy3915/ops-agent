@@ -4,6 +4,7 @@ import com.example.opsaiagent.chat.dto.ConversationResponse;
 import com.example.opsaiagent.chat.dto.MessageResponse;
 import com.example.opsaiagent.chat.dto.RenameTitleRequest;
 import com.example.opsaiagent.chat.service.ConversationService;
+import com.example.opsaiagent.audit.annotation.AuditLog;
 import com.example.opsaiagent.common.api.ApiResponse;
 import com.example.opsaiagent.common.error.ErrorCode;
 import com.example.opsaiagent.exception.BusinessException;
@@ -44,6 +45,7 @@ public class ConversationController {
 
     @Operation(summary = "删除会话", description = "删除指定会话及其所有消息")
     @PreAuthorize("isAuthenticated()")
+    @AuditLog(operation = "DELETE_CONVERSATION", description = "删除会话及其消息")
     @DeleteMapping("/sessions/{sessionId}")
     public ApiResponse<Map<String, String>> deleteSession(
             @PathVariable String sessionId,
@@ -57,6 +59,7 @@ public class ConversationController {
 
     @Operation(summary = "重命名会话")
     @PreAuthorize("isAuthenticated()")
+    @AuditLog(operation = "RENAME_CONVERSATION", description = "重命名会话标题")
     @PatchMapping("/sessions/{sessionId}/title")
     public ApiResponse<Map<String, String>> renameSession(
             @PathVariable String sessionId,

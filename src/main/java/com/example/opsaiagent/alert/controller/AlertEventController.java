@@ -96,6 +96,7 @@ public class AlertEventController {
 
     @Operation(summary = "标记单条告警已读", description = "只影响已读状态，不改变处置状态。所有登录角色可访问")
     @PreAuthorize("hasAuthority('alert:read')")
+    @AuditLog(operation = "MARK_ALERT_READ", description = "标记告警已读")
     @PostMapping("/{id}/read")
     public ApiResponse<Void> markRead(@PathVariable Long id) {
         alertReadService.markRead(id, SecurityUtils.getCurrentUsername());
@@ -104,6 +105,7 @@ public class AlertEventController {
 
     @Operation(summary = "批量标记已读", description = "ids 为空时对全部待处理事件（FIRING/ACK/SILENCED）标记已读")
     @PreAuthorize("hasAuthority('alert:read')")
+    @AuditLog(operation = "MARK_ALERT_READ", description = "批量标记告警已读")
     @PostMapping("/read-all")
     public ApiResponse<Void> markAllRead(@RequestBody(required = false) @Valid BatchReadRequest request) {
         String username = SecurityUtils.getCurrentUsername();

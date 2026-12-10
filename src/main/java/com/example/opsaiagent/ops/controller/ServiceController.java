@@ -204,6 +204,7 @@ public class ServiceController {
     @Operation(summary = "触发健康检查", description = "立即检查一次指定服务的健康状态。需要 service:manage")
     @RateLimit(key = "serviceWrite", limit = 20, period = 60, dimension = RateLimit.Dimension.USER)
     @PreAuthorize("hasAuthority('service:manage')")
+    @AuditLog(operation = "CHECK_HEALTH", description = "手动触发服务健康检查")
     @PostMapping("/{name}/check")
     public ApiResponse<Map<String, Object>> check(@PathVariable String name) {
         findAccessibleService(name);
