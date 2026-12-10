@@ -49,7 +49,7 @@
 |---|---|---|
 | MySQL 8.4 | `mysql-connector-j`；默认 `jdbc:mysql://localhost:23306/opsdb` | 业务事实、文档原文、分块、权限、对话、索引任务与投递记录 |
 | Elasticsearch 8.19.6 | `langchain4j-elasticsearch` 与自定义 ES 网关；默认 `http://localhost:9200` | 向量与 BM25 检索投影；ACL 候选过滤后仍由 MySQL/业务复核 |
-| Redis 7.4 | Spring Data Redis、Bucket4j 额度桶 | 多实例共享限流额度；本地开发也可切换本地桶 |
+| Redis 7.4 | Spring Data Redis；Lua 令牌桶（`RedisRateLimiter`）/ Bucket4j 单机桶 | 多实例共享限流额度；本地开发默认单机桶，可切 Redis 桶 |
 | LangChain4j 1.23.0 | 模型、工具调用、记忆、向量内容适配 | 聊天模型默认 DeepSeek 兼容接口；embedding 默认百炼兼容接口 |
 | 通知/精排 | JavaMail、Xinference HTTP 精排 | 邮件渠道；精排失败按配置返回空知识上下文，不伪造候选 |
 

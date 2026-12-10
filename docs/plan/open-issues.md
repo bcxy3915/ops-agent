@@ -10,7 +10,7 @@
 | 业务数据库 | 当前默认 `application.yml` 指向 MySQL 8.4 `localhost:23306/opsdb`；根目录旧 `schema.sql` 是 PostgreSQL 16 + pgvector 结构，Compose 中 PG 为 `legacy` profile，默认不启动、不挂载到 MySQL 初始化 | 已确认全新环境初始化只使用 `init-scripts/mysql/`；根 PG 脚本为 legacy 遗留保留，待后续评估是否归档 |
 | 检索存储 | ES 8.19.6 用于向量/BM25 投影；自研 ES 网关与向量适配器（复用 LangChain4j 模型类型） | 待核对：实际检索调用链、ACL 过滤位置、MySQL 复核逻辑和临时 embedding 载荷清理 |
 | 精排配置 | 默认 `rerank.enabled=true`，provider 为 `xinference`，模型 `ops-bge-reranker`；阈值配置为 0.15 | 用真实问题集校准阈值；确认精排服务不可用时的降级和超时表现 |
-| 限流存储 | 当前唯一实现为 Bucket4j 单机桶（Caffeine 缓存桶）；`rate-limit.type` 默认已对齐为 `bucket4j`，`redis` 分布式类型仅为预留、尚无对应 bean | 待实现：Redis 分布式限流桶与多实例共享额度；Redis 不可用时的降级或失败策略尚未接入 |
+| 限流存储 | 默认 Bucket4j 单机桶（Caffeine 缓存桶）；`rate-limit.type=redis` 装配 Redis Lua 令牌桶（`RedisRateLimiter`），多实例共享额度 | 待补：Redis 不可用时回退单机桶的降级策略；当前 Redis 故障按 503 抛出，不自动回退 |
 
 ## 2. 任务诊断前后端契约
 

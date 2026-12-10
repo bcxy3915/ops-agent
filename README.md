@@ -53,7 +53,7 @@
 | AI 框架 | LangChain4j 1.23.0、`langchain4j-open-ai` |
 | 业务数据库 | MySQL 8.4、MyBatis-Plus 3.5.18、JSQLParser |
 | 检索存储 | Elasticsearch 8.19.6、自研 ES 向量适配器（复用 LangChain4j 模型类型）、自定义 ES 网关 |
-| 缓存 / 限流 | Redis 7.4、Bucket4j 8.10.1、Caffeine |
+| 缓存 / 限流 | Redis 7.4（Lua 令牌桶）、Bucket4j 8.10.1、Caffeine |
 | 安全 | Spring Security、jjwt 0.12.6 |
 | 容错 | Resilience4j 2.3.0 |
 | 通知与文档解析 | JavaMail、Apache POI 5.2.5、PDFBox 3.0.7、Commonmark、jtokkit |
@@ -150,7 +150,7 @@ docker compose up -d mysql elasticsearch redis
 | --- | --- | --- |
 | MySQL | `127.0.0.1:23306` | 业务库 `opsdb`；空数据卷自动执行 `init-scripts/mysql/schema.sql` 与 `seed.sql` |
 | Elasticsearch | `127.0.0.1:9200` | 向量与 BM25 检索投影；索引模板/别名需按 ES 初始化脚本准备 |
-| Redis | `127.0.0.1:6379` | 多实例共享限流额度；单实例开发可切换本地桶 |
+| Redis | `127.0.0.1:16379` | 限流额度存储：默认 Bucket4j 单机桶；`OPS_RATE_LIMIT_TYPE=redis` 切 Redis Lua 令牌桶，多实例共享额度 |
 
 > PostgreSQL/Pgvector Compose 服务在 `docker-compose.yml` 中属于 `legacy` profile，不是当前默认数据源。
 

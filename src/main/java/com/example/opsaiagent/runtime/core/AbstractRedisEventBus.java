@@ -56,13 +56,24 @@ public abstract class AbstractRedisEventBus extends AbstractEventBus {
     @Override
     public void publish(String recordId) {
         publishLocally(recordId);
-        redisTemplate.convertAndSend(channel, recordId);
+        broadcast(channel, recordId);
     }
 
     @Override
     public void complete(String recordId) {
         completeLocally(recordId);
-        redisTemplate.convertAndSend(channel, COMPLETE_PREFIX + recordId);
+        broadcast(channel, COMPLETE_PREFIX + recordId);
+    }
+
+    /**
+     * 广播为至多投递辅助通道，失败仅记告警，不向上抛出打断主流程；其他实例由前端轮询兜底。
+     */
+    private void broadcast(String channel, String payload) {
+        try {
+            redisTemplate.convertAndSend(channel, payload);
+        } catch (Exception e) {
+            log.warn("事件总线 Redis 广播失败 channel={} recordId={}: {}", channel, payload, e.getMessage());
+        }
     }
 
     @PreDestroy

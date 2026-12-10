@@ -235,7 +235,7 @@ ops-agent:
   # redis 为多实例共享额度；仅单实例开发时可切换为 bucket4j
   rate-limit:
     enabled: true
-    # 当前唯一实现为 Bucket4j 单机桶；Redis 分布式限流为预留类型，尚未提供对应 bean。
+    # bucket4j 为单机令牌桶（默认）；redis 为多实例共享的 Lua 令牌桶
     type: ${OPS_RATE_LIMIT_TYPE:bucket4j}
     # 多实例必须相同，不同环境必须隔离；策略变化会创建新桶
     redis-key-prefix: ${OPS_RATE_LIMIT_REDIS_PREFIX:ops:local:ratelimit:v1:}
