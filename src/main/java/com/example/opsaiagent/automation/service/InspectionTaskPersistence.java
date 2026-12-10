@@ -126,7 +126,21 @@ public class InspectionTaskPersistence {
      */
     @Transactional(rollbackFor = Exception.class)
     public AgentTaskEntity beginTroubleshoot(OpsServiceEntity service, String requesterTenant, String username) {
-        var task = begin(service, requesterTenant, username, null);
+        return beginTroubleshoot(service, requesterTenant, username, null);
+    }
+
+    /**
+     * 原子创建多 Agent 排障任务与初始巡检步骤，记录来源告警事件用于追溯关联。
+     * @param service 已授权服务
+     * @param requesterTenant 可信发起租户
+     * @param username 可信用户名
+     * @param alertEventId 来源告警事件 ID，手动发起传 null
+     * @return 当前排障任务
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AgentTaskEntity beginTroubleshoot(OpsServiceEntity service, String requesterTenant, String username,
+                                             String alertEventId) {
+        var task = begin(service, requesterTenant, username, alertEventId);
         requireOne(tasks.update(null, new LambdaUpdateWrapper<AgentTaskEntity>()
                 .eq(AgentTaskEntity::getId, task.getId()).eq(AgentTaskEntity::getTenantId, task.getTenantId())
                 .set(AgentTaskEntity::getTaskType, "TROUBLESHOOT")));
@@ -200,6 +214,23 @@ public class InspectionTaskPersistence {
                 .eq(AgentTaskEntity::getTenantId, tenantId)
                 .eq(AgentTaskEntity::getServiceId, serviceId)
                 .eq(AgentTaskEntity::getTaskType, "DIAGNOSIS")
+                .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING));
+        return count != null && count > 0;
+    }
+
+    /**
+     * 判断同租户同服务是否仍存在执行中的排障任务，用于告警自动触发前去重，避免重复排障。
+     *
+     * @param tenantId 归属租户 ID
+     * @param serviceId 目标服务登记 ID
+     * @return 存在执行中 TROUBLESHOOT 任务为 true
+     */
+    @Transactional(readOnly = true, rollbackFor = Exception.class)
+    public boolean existsActiveTroubleshoot(String tenantId, String serviceId) {
+        Long count = tasks.selectCount(new LambdaQueryWrapper<AgentTaskEntity>()
+                .eq(AgentTaskEntity::getTenantId, tenantId)
+                .eq(AgentTaskEntity::getServiceId, serviceId)
+                .eq(AgentTaskEntity::getTaskType, "TROUBLESHOOT")
                 .eq(AgentTaskEntity::getStatus, TaskStatus.RUNNING));
         return count != null && count > 0;
     }

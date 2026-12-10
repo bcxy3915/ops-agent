@@ -194,6 +194,17 @@
 | 证据载体统一字段（status/errorCode/healthStatus + 来源/观测时间/脱敏正文；available/unavailable/partial 工厂与派生方法） | `agent/core/AgentEvidence.java`、`SupervisorRouter.reindex`、`diagnosis/AutonomousDiagnosisReport.Evidence`、`troubleshoot/TroubleshootReport.Evidence`、`DiagnosisLoop`/`EvidenceCollector` 证据填充 | `ServiceDiagnosisReport.vue`、`TroubleshootReportView.vue`、`AlertDetail.vue` 证据头部观察状态与错误码标签 |
 | 服务健康检查四态细分（ResourceAccessException→UNREACHABLE；body 含 UP→UP、含 DOWN→DOWN、其余→UNKNOWN；其他异常→DOWN） | `ops/service/ServiceHealthChecker.java`、`schema.sql`/`seed.sql` 状态口径对齐 | 服务管理健康状态标签 |
 
+### 4l. 多 Agent 协同缺口收口（2026-12-09 新增，P0-P2）
+
+> 边界：中断只停止后续动作、不回滚已发生动作，不强杀线程或强制 interrupt 阻塞中的模型 / HTTP 调用；排障自动触发默认关闭；事件总线 Redis 跨实例为可选后端，默认仍为单实例内存；二次补取证最多一轮，规则选路只做粗粒度归并，细粒度判断仍以模型选路为准。
+
+| 能力 | 后端证据 | 前端证据 |
+|---|---|---|
+| 在途中断句柄下沉（取证扇出、编排边界、模型综合前复查取消；取消后保留已采证据不落根因，编排器 / 循环 / 后台 Runner 三处边界协同） | `runtime/core/CancellationHandle.java`、`automation/troubleshoot/EvidenceCollector.java`、`TroubleshootOrchestrator.java`、`automation/diagnosis/DiagnosisLoop.java`、`automation/service/AgentTaskBackgroundRunner.java` | 复用既有取消态标签与非终态取消按钮 |
+| 告警分级拉起排障（FIRING 先自动诊断；升级级别达门槛且开关开启、非维护窗口内再拉起排障；同服务在途诊断 / 排障均去重，归属以服务登记租户为准） | `alert/service/AlertEvaluator.java`、`alert/config/AlertAutoTriggerProperties.java`、`automation/troubleshoot/TroubleshootService.java`、`InspectionTaskPersistence.java`（`existsActiveTroubleshoot` / 四参 `beginTroubleshoot`） | 告警详情受控任务卡片复用既有展示 |
+| 事件总线接口化与跨实例后端（抽 `AgentEventBus` 接口与本地订阅表抽象；内存 / Redis Pub/Sub 双实现按 `ops-agent.runtime.event-bus.type` 条件装配；任务 / 执行链路命名空间隔离，Redis 通道广播后转发本地订阅者，轮询降级兜底） | `runtime/core/AgentEventBus.java`、`AbstractEventBus.java`、`InMemoryEventBus.java`、`AbstractRedisEventBus.java`、`TaskEventBus.java`、`InMemoryTaskEventBus.java`、`RedisTaskEventBus.java`、`automation/execution/ExecutionEventBus.java`、`InMemoryExecutionEventBus.java`、`RedisExecutionEventBus.java`、`EventBusProperties.java` | SSE 订阅 / 轮询降级链路不变 |
+| 证据充分性二次选路定向补取证（首轮汇聚后评估缺口，预算与取消状态允许时只补未产出可用证据的能力域一轮，已覆盖域不重复采集；总控闭环与排障编排两处落地，证据引用复核沿用既有校验） | `agent/supervisor/SupervisorRouter.java`（`gapWorkers` / `coveredWorkers` / 补轮预算闸门）、`automation/troubleshoot/TroubleshootOrchestrator.java`（`supplementGaps`） | 补证步骤并入既有步骤时间线展示 |
+| 模型不可用分级降级与规则化选路（模型 → 规则关键词选路中间档 → 全量并行兜底；规则按指标名 / 异常线索关键词映射能力域；各级兜底在决策 reason 显式标注来源与失效原因） | `agent/supervisor/RuleBasedWorkerSelector.java`、`SupervisorRouter.java`（`ruleOrFallback` / `isUsableDecision`） | — |
 
 ### 5. RBAC、安全与横切能力
 
@@ -220,7 +231,7 @@
 
 以下能力在源码中没有完整实现证据，不应在 README 或对外介绍中写成现有功能：
 
-- 多 Agent 排障的告警联动：告警 FIRING 已自动触发受控诊断任务（后台重取证闭环）；排障任务仍由服务卡片手动触发或建议准入后进入，尚未由告警直接拉起多 Agent 排障。观察窗复检、未通过自动补偿、补偿失败重试、任务租约超时与在途取消协同、执行详情 SSE 实时推送已落地；尚未做：在途外部动作的硬中断撤销、多实例并发一致性验证。
+- 多 Agent 排障的告警联动：告警 FIRING 已自动触发受控诊断任务（后台重取证闭环）；升级级别达门槛、开关开启且非维护窗口内可自动拉起排障（默认关闭，`ops-agent.alert.auto-troubleshoot.enabled=false`），同服务在途诊断 / 排障去重。观察窗复检、未通过自动补偿、补偿失败重试、任务租约超时与在途取消协同、执行详情 SSE 实时推送、事件总线 Redis 跨实例后端已落地；尚未做：在途外部动作的硬中断撤销、多实例并发一致性验证、Redis 总线在真实多实例环境下的联通验收。
 - 版本化 ActionPlan/Runbook 草案、策略引擎、多人审批流；当前执行侧仅有单条建议准入 + dry-run 预览 + 二次批准。
 - 真实部署、重启、回滚、配置变更等写操作通道；当前适配器为占位，不连接目标环境，不产生真实变更；任意 Shell、自由 URL 探测或凭据写入仍未开放。
 - 持久化长工作流、任务中断后断点恢复、取消在途调用。
@@ -231,6 +242,7 @@
 
 ## 四、测试与质量现状
 
+- 2026-12-09（多 Agent 协同缺口收口 P0-P2）：后端 `clean test` 全量 1392 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 93 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮：在途中断句柄下沉取证扇出、编排边界与模型综合前复查，取消后保留已采证据不落根因；告警 FIRING 分级拉起排障（诊断优先、升级级别达门槛，开关默认关闭，维护窗口内跳过，在途诊断 / 排障去重）；事件总线抽象为接口，内存 / Redis Pub/Sub 双后端按配置条件装配，任务 / 执行链路命名空间隔离；总控闭环与排障编排首轮汇聚后按缺口定向补取证一轮，已覆盖能力域不重复采集；模型不可用三级降级——模型选路 → 规则关键词选路中间档 → 全量并行兜底，各级决策 reason 显式标注来源。新增后端单测覆盖：编排 / 循环 / Runner 取消不落结论、分级触发门槛（达标 / 级别不足 / 开关关闭）、Redis 总线广播与本地转发、补轮只补缺口域、预算不足跳过补轮、规则关键词映射与规则降级链路。待测试环境：Redis 总线真实多实例联通、真实模型选路与规则命中口径复核、告警分级排障在真实告警事件下的端到端跳转。
 - 2026-12-09（P1.1 统一工具观察结构）：后端 `clean test` 全量 1371 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 89 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮：新增 `ObservationStatus` 四态枚举与 `ObservationClassifier`（外层状态归一、多窗口最弱聚合、UNKNOWN 不拉低、健康结论透传、原因码读取；POJO/Map/JsonNode 统一经 JSON 树下钻）；`AgentEvidence` record 增 status/errorCode/healthStatus 字段与 available/unavailable/partial 工厂；诊断报告、排障报告证据同步三字段，失败证据落 errorCode；服务健康检查细分 UNREACHABLE/UNKNOWN，MySQL schema/seed、知识库与原型演示标签口径对齐；前端证据头部展示观察状态与错误码标签，`observationStatusOf` 纯函数覆盖统一字段优先、内层兜底、未知回退。联调收口：本地真实环境拉起 MySQL/ES/后端/前端，诊断与排障任务端到端跑通，诊断报告基线巡检证据 AVAILABLE、指标窗口缺口归 UNAVAILABLE，排障报告不可用证据带 `TOOL_EXECUTION_FAILED` 错误码标签；修复分类器对 POJO 指标窗口下钻失败（误判 UNKNOWN）的问题并补单测；UNREACHABLE 连接不可达分支已补 SocketException 包装用例。待测试环境：探针/巡检/指标/日志真实绑定源部分失败展示、告警详情在真实告警事件下的渲染（本地种子无告警规则与事件，标签复用同源组件与单测）。
 - 2026-12-09（取证并行上下文传播修复 + 证据标签可读化）：后端 `clean test` 全量 1371 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 93 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。根因：排障取证在共享虚拟线程执行器 `forensicVirtualExecutor` 并行扇出，虚拟线程不继承 ThreadLocal，提交线程的租户 / 部门 / 用户上下文未随任务传播，取证服务 `requireVisibleService` 在子线程读到空身份抛 TENANT_REQUIRED，被采集器统一兜底为 `TOOL_EXECUTION_FAILED`，导致日志 / 探针 / 指标证据全部误报工具失败。修复：`EvidenceCollector` 提交取证任务前捕获 `RbacContextSnapshot`，子线程恢复身份上下文后再鉴权与采集；取证异常记录真实异常类型到日志，缺口证据仍落 `TOOL_EXECUTION_FAILED`。前端：`diagnosis-format.js` 补原因码 / 健康结论可读字典与 `reasonLabel` 纯函数，诊断 / 排障报告证据头展示健康结论标签与可读原因码（未知码原样保留）。本地联调闭环：绑定 svc-order-db 本地日志目录与不可达探针，诊断与排障两条链路证据分层一致——日志 AVAILABLE/READ_COMPLETED，探针 PARTIAL/INSUFFICIENT_EVIDENCE/REQUEST_FAILED，指标窗口缺口 UNAVAILABLE。待测试环境：真实业务日志目录 / GET 探针绑定源的部分失败与采样缺失展示。
 - 2026-12-09（RBAC 只读权限分级修复：通知 / 值班 / 维护窗口列表误报 403）：后端 `clean test` 全量 1371 用例，Failures 0 / Errors 0 / Skipped 0；前端 `npm test` 11 文件 90 用例全过、`npm run build` 通过（仅既有 chunk >500kB 警告）。本轮无新增测试用例。根因：告警详情拉通知发送记录时，通知记录 / 渠道列表被类级 `notification:manage` 管理权限拦截，非管理角色误报 403 并弹阻断性“权限不足”；同构缺陷为值班人列表、维护窗口列表被类级 `oncall:manage` / `maintenance:manage` 拦截。修复：通知模块细分只读点 `notification:read`（发送记录只读）；渠道配置含敏感凭据且响应未脱敏，渠道列表与创建 / 更新 / 启停 / 删除 / 测试发送均限 `notification:manage`；值班人、维护窗口列表放宽到 `service:read`，增删改仍需 `oncall:manage` / `maintenance:manage`；种子 `seed.sql`（MySQL / PG）补 `notification:read` 权限点并向五个有 `alert:read` 的角色授权，本地既有库由 `data/seed-rbac-notification-read.sql` 幂等补齐。分级复验：五角色 × 20 只读接口矩阵，通知记录、值班人、维护窗口列表五角色均 200；渠道列表仅 `notification:manage` 角色可访问；其余 403 为设计边界（平台 / 租户 / 部门 / 角色隔离，如平台管理员不读部门树、非租户管理员不读租户列表）。前端告警详情通知记录加载保留 try-catch 空降级兜底。

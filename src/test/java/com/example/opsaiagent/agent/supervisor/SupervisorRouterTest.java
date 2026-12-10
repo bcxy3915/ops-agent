@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -64,8 +65,8 @@ class SupervisorRouterTest {
     }
 
     private SupervisorRouter router(OpsWorker... workers) {
-        return new SupervisorRouter(supervisorAgent, rootCauseWorker, List.of(workers),
-                new ObjectMapper(), taskExecutor);
+        return new SupervisorRouter(supervisorAgent, rootCauseWorker, new RuleBasedWorkerSelector(),
+                List.of(workers), new ObjectMapper(), taskExecutor);
     }
 
     @Test
@@ -111,6 +112,41 @@ class SupervisorRouterTest {
                 .map(SupervisorOutcome.WorkerResult::workerId).collect(Collectors.toList());
         assertThat(dispatched).containsExactlyInAnyOrder("SQL_ANALYST", "LOG_ANALYST");
         assertThat(outcome.decision().strategy()).isEqualTo(SupervisorDecision.PARALLEL);
+    }
+
+    @Test
+    void ruleSelectionIntermediateFallbackWhenModelUnavailable() {
+        OpsWorker sql = worker("SQL_ANALYST");
+        OpsWorker metric = worker("METRIC_ANALYST");
+        OpsWorker log = worker("LOG_ANALYST");
+        when(supervisorAgent.decide(any(String.class))).thenThrow(new RuntimeException("model down"));
+        AgentContext ctx = new AgentContext("svc-1", "tenant-1", "dept-1", "alice",
+                1_700_000_000_000L - 600_000, 1_700_000_000_000L,
+                new AgentBudget(120_000, 0, 1_700_000_000_000L + 120_000),
+                Map.of("baseline", Map.of("findings", List.of("slow sql deadlock 堆积"))));
+
+        SupervisorOutcome outcome = router(sql, metric, log).route(ctx);
+
+        assertThat(outcome.decision().reason()).contains("规则选路");
+        assertThat(outcome.decision().selectedWorkers()).containsExactly("SQL_ANALYST");
+    }
+
+    @Test
+    void supplementRoundRetriesGapWorkerWithoutAvailableEvidence() {
+        OpsWorker sql = worker("SQL_ANALYST");
+        OpsWorker log = mock(OpsWorker.class);
+        when(log.workerId()).thenReturn("LOG_ANALYST");
+        AgentEvidence missing = AgentEvidence.unavailable("e1", "LOG_ANALYST", "LOGS",
+                1_700_000_000_000L, "TOOL_EXECUTION_FAILED");
+        when(log.execute(any(AgentContext.class))).thenReturn(AgentOutcome.succeeded(List.of(missing), null));
+        when(supervisorAgent.decide(any(String.class)))
+                .thenReturn(new SupervisorDecision(List.of("SQL_ANALYST", "LOG_ANALYST"),
+                        SupervisorDecision.PARALLEL, "并行", false));
+
+        SupervisorOutcome outcome = router(sql, log).route(context());
+
+        verify(log, times(2)).execute(any(AgentContext.class));
+        assertThat(outcome.workerResults()).hasSize(3);
     }
 
     @Test

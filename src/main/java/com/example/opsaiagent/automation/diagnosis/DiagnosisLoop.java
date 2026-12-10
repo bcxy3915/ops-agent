@@ -6,6 +6,7 @@ import com.example.opsaiagent.agent.core.ObservationStatus;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.automation.service.PriorEvidence;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.runtime.core.CancellationHandle;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -103,7 +104,7 @@ public class DiagnosisLoop {
      * @return 诊断报告与步骤证据；预算耗尽或非法决策转人工
      */
     public AutonomousDiagnosisReport run(InspectionReport baseline) {
-        return run(baseline, null);
+        return run(baseline, null, List.of(), CancellationHandle.NONE);
     }
 
     /**
@@ -114,7 +115,7 @@ public class DiagnosisLoop {
      * @return 诊断报告与步骤证据；预算耗尽、租约丢失或非法决策转人工
      */
     public AutonomousDiagnosisReport run(InspectionReport baseline, TaskLeaseRenewal renewal) {
-        return run(baseline, renewal, List.of());
+        return run(baseline, renewal, List.of(), CancellationHandle.NONE);
     }
 
     /**
@@ -127,6 +128,21 @@ public class DiagnosisLoop {
      */
     public AutonomousDiagnosisReport run(InspectionReport baseline, TaskLeaseRenewal renewal,
                                          List<PriorEvidence> priorEvidence) {
+        return run(baseline, renewal, priorEvidence, CancellationHandle.NONE);
+    }
+
+    /**
+     * 从真实巡检快照开始有界取证；编排间隙复查取消信号，命中即停止后续动作并转人工。
+     *
+     * @param baseline 当前实际巡检报告
+     * @param renewal 租约续期回调，可为空表示不续期
+     * @param priorEvidence 同服务近序任务结论证据
+     * @param handle 取消句柄，为空实现表示不接收取消信号
+     * @return 诊断报告与步骤证据；预算耗尽、租约丢失、取消或非法决策转人工
+     */
+    public AutonomousDiagnosisReport run(InspectionReport baseline, TaskLeaseRenewal renewal,
+                                         List<PriorEvidence> priorEvidence, CancellationHandle handle) {
+        CancellationHandle cancellation = handle == null ? CancellationHandle.NONE : handle;
         long deadline = clock.getAsLong() + Math.clamp(timeoutSeconds, 1, 300) * 1_000_000_000L;
         List<AutonomousDiagnosisReport.Evidence> evidence = new ArrayList<>();
         List<AutonomousDiagnosisReport.Step> steps = new ArrayList<>();
@@ -143,6 +159,9 @@ public class DiagnosisLoop {
         for (int round = 0; round < Math.clamp(maxRounds, 1, 8); round++) {
             if (renewal != null && !renewal.renew()) {
                 return stop("LEASE_LOST", steps, evidence);
+            }
+            if (cancellation.isCancelRequested()) {
+                return stop("CANCELED", steps, evidence);
             }
             if (clock.getAsLong() >= deadline) return stop("TIME_BUDGET_EXHAUSTED", steps, evidence);
             String context;

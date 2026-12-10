@@ -3,6 +3,7 @@ package com.example.opsaiagent.automation.diagnosis;
 import com.example.opsaiagent.agent.core.AgentContext;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.runtime.core.CancellationHandle;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -236,5 +238,19 @@ class DiagnosisLoopTest {
         var result = loop.run(baseline("ABNORMAL"), renewal);
         assertThat(result.reason()).isEqualTo("LEASE_LOST");
         assertThat(result.steps()).isEmpty();
+    }
+
+    /**
+     * 取消命中时循环不发起模型决策与工具调用，保留已采证据并转人工。
+     * 无入参。
+     */
+    @Test
+    void canceledHandleStopsLoop() {
+        CancellationHandle handle = () -> true;
+        when(tools.catalog("svc")).thenReturn(Map.of());
+        var result = loop.run(baseline("ABNORMAL"), null, List.of(), handle);
+        assertThat(result.reason()).isEqualTo("CANCELED");
+        assertThat(result.steps()).isEmpty();
+        verify(agent, never()).decide(anyString());
     }
 }

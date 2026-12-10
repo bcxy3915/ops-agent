@@ -10,6 +10,7 @@ import com.example.opsaiagent.inspection.service.InspectionLogService;
 import com.example.opsaiagent.inspection.service.InspectionMetricWindowService;
 import com.example.opsaiagent.inspection.service.SqlLogAnalyzer;
 import com.example.opsaiagent.rbac.context.RbacContextSnapshot;
+import com.example.opsaiagent.runtime.core.CancellationHandle;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,7 +84,7 @@ public class EvidenceCollector {
      * @return 采集结果，按证据 ID 稳定排序
      */
     public List<Collected> collectAll(InspectionReport baseline, long remainingBudgetMs) {
-        return collectAll(baseline, remainingBudgetMs, null);
+        return collectAll(baseline, remainingBudgetMs, null, CancellationHandle.NONE);
     }
 
     /**
@@ -96,6 +97,21 @@ public class EvidenceCollector {
      */
     public List<Collected> collectAll(InspectionReport baseline, long remainingBudgetMs,
                                      java.util.Set<String> selectedAgents) {
+        return collectAll(baseline, remainingBudgetMs, selectedAgents, CancellationHandle.NONE);
+    }
+
+    /**
+     * 并行执行选中能力域的绑定专家取证，单专家失败不阻塞其他专家；取证前后经句柄复查取消信号。
+     * @param baseline 当前巡检报告
+     * @param remainingBudgetMs 剩余时间预算
+     * @param selectedAgents 选中能力域标识集合，可为空表示全量
+     * @param handle 取消句柄，为空实现表示不接收取消信号
+     * @return 采集结果，按证据 ID 稳定排序
+     */
+    public List<Collected> collectAll(InspectionReport baseline, long remainingBudgetMs,
+                                     java.util.Set<String> selectedAgents,
+                                     CancellationHandle handle) {
+        CancellationHandle cancellation = handle == null ? CancellationHandle.NONE : handle;
         AtomicInteger ids = new AtomicInteger(1);
         long endMs = baseline.completedAt();
         long startMs = endMs - 600_000;
@@ -121,7 +137,9 @@ public class EvidenceCollector {
             tasks.removeIf(task -> !selectedAgents.contains(task.agent()));
         }
         List<Collected> results = new ArrayList<>();
-        if (tasks.isEmpty()) return results;
+        if (tasks.isEmpty() || cancellation.isCancelRequested()) {
+            return results;
+        }
         // 取证在虚拟线程并行扇出，提交线程先捕获租户 / 部门 / 用户上下文，子线程恢复后再做鉴权与采集，
         // 避免 ThreadLocal 上下文跨线程丢失导致可见性校验误判为无身份。
         RbacContextSnapshot snapshot = RbacContextSnapshot.capture();
@@ -129,17 +147,25 @@ public class EvidenceCollector {
         try {
             List<CompletableFuture<Collected>> futures = tasks.stream()
                     .map(task -> CompletableFuture.supplyAsync(
-                            withContext(snapshot, () -> collectWithPermit(task, ids)), forensicExecutor))
+                            withContext(snapshot, () -> collectWithPermit(task, ids, cancellation)),
+                            forensicExecutor))
                     .toList();
-            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
-                    .get(waitMs, TimeUnit.MILLISECONDS);
-            futures.forEach(future -> results.add(future.join()));
+            boolean canceled = cancellation.isCancelRequested();
+            if (!canceled) {
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                        .get(waitMs, TimeUnit.MILLISECONDS);
+            }
+            futures.forEach(future -> {
+                if (future.isDone()) {
+                    results.add(future.join());
+                }
+            });
         } catch (TimeoutException timeout) {
             log.warn("并行取证达到等待上限，仅保留已完成专家结果");
-            appendMissing(tasks, results, ids);
+            appendMissing(tasks, results, ids, cancellation);
         } catch (Exception failure) {
             log.warn("并行取证失败：{}", failure.getClass().getSimpleName());
-            appendMissing(tasks, results, ids);
+            appendMissing(tasks, results, ids, cancellation);
         }
         results.sort(Comparator.comparing(item -> item.evidence().id()));
         return results;
@@ -148,12 +174,14 @@ public class EvidenceCollector {
     /**
      * 超时或失败后补齐未完成专家为不可用证据；已完成的按 agent+argument 去重保留。
      */
-    private void appendMissing(List<Task> tasks, List<Collected> results, AtomicInteger ids) {
+    private void appendMissing(List<Task> tasks, List<Collected> results, AtomicInteger ids,
+                               CancellationHandle cancellation) {
         for (Task task : tasks) {
             boolean present = results.stream()
                     .anyMatch(item -> item.agent().equals(task.agent()) && item.argument().equals(task.argument()));
             if (!present) {
-                results.add(collect(task, ids));
+                results.add(cancellation.isCancelRequested()
+                        ? unavailable(task, ids, "CANCELED") : collect(task, ids, cancellation));
             }
         }
     }
@@ -191,9 +219,10 @@ public class EvidenceCollector {
      * 获取并发许可后采集；许可获取被中断时记为缺口证据，不抛出中断终止其他专家。
      * @param task 取证任务
      * @param ids 证据 ID 计数器
+     * @param cancellation 取消句柄
      * @return 采集结果
      */
-    private Collected collectWithPermit(Task task, AtomicInteger ids) {
+    private Collected collectWithPermit(Task task, AtomicInteger ids, CancellationHandle cancellation) {
         try {
             parallelism.acquire();
         } catch (InterruptedException interrupted) {
@@ -201,16 +230,19 @@ public class EvidenceCollector {
             return unavailable(task, ids, "INTERRUPTED");
         }
         try {
-            return collect(task, ids);
+            return collect(task, ids, cancellation);
         } finally {
             parallelism.release();
         }
     }
 
     /**
-     * 统一采集包装：异常转为失败证据，证据 ID 由计数器唯一分配。
+     * 统一采集包装：异常转为失败证据，证据 ID 由计数器唯一分配；取消命中记 CANCELED 缺口。
      */
-    private Collected collect(Task task, AtomicInteger ids) {
+    private Collected collect(Task task, AtomicInteger ids, CancellationHandle cancellation) {
+        if (cancellation.isCancelRequested()) {
+            return unavailable(task, ids, "CANCELED");
+        }
         String evidenceId = "e" + ids.getAndIncrement();
         long collectedAt = System.currentTimeMillis();
         try {

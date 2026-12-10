@@ -8,6 +8,7 @@ import com.example.opsaiagent.automation.troubleshoot.TroubleshootOrchestrator;
 import com.example.opsaiagent.automation.troubleshoot.TroubleshootReport;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
 import com.example.opsaiagent.inspection.service.InspectionService;
+import com.example.opsaiagent.runtime.core.CancellationHandle;
 import com.example.opsaiagent.runtime.core.TaskEventBus;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -97,10 +98,11 @@ public class AgentTaskBackgroundRunner {
         }
         persistence.renewLease(current);
         TaskLeaseRenewal renewal = () -> persistence.renewLease(current) > 0;
+        CancellationHandle handle = () -> cancelRequested(current);
         try {
             switch (current.getTaskType() == null ? "" : current.getTaskType()) {
-                case "TROUBLESHOOT" -> runTroubleshoot(current, renewal);
-                case "DIAGNOSIS" -> runDiagnosis(current, renewal);
+                case "TROUBLESHOOT" -> runTroubleshoot(current, renewal, handle);
+                case "DIAGNOSIS" -> runDiagnosis(current, renewal, handle);
                 default -> runInspection(current);
             }
         } catch (Exception failure) {
@@ -152,8 +154,11 @@ public class AgentTaskBackgroundRunner {
      * 后台执行多专家并行取证与根因综合，落库后生成建议。
      *
      * @param task 任务记录
+     * @param renewal 租约续期回调
+     * @param handle 取消句柄，编排间隙复查
      */
-    private void runTroubleshoot(AgentTaskEntity task, TaskLeaseRenewal renewal) throws JsonProcessingException {
+    private void runTroubleshoot(AgentTaskEntity task, TaskLeaseRenewal renewal, CancellationHandle handle)
+            throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
         if (cancelRequested(task)) {
@@ -161,7 +166,11 @@ public class AgentTaskBackgroundRunner {
             return;
         }
         List<PriorEvidence> prior = persistence.listPriorEvidence(task.getTenantId(), task.getServiceId(), 5);
-        TroubleshootReport report = troubleshootOrchestrator.run(baseline, renewal, prior);
+        TroubleshootReport report = troubleshootOrchestrator.run(baseline, renewal, prior, handle);
+        if (handle.isCancelRequested()) {
+            persistence.finalizeCanceled(task);
+            return;
+        }
         persistence.completeTroubleshoot(task, baseline, report);
         try {
             recommendations.create(task, report);
@@ -174,8 +183,11 @@ public class AgentTaskBackgroundRunner {
      * 后台执行有界自主诊断并落库。
      *
      * @param task 任务记录
+     * @param renewal 租约续期回调
+     * @param handle 取消句柄，编排间隙复查
      */
-    private void runDiagnosis(AgentTaskEntity task, TaskLeaseRenewal renewal) throws JsonProcessingException {
+    private void runDiagnosis(AgentTaskEntity task, TaskLeaseRenewal renewal, CancellationHandle handle)
+            throws JsonProcessingException {
         InspectionReport baseline = inspection.inspect(task.getServiceId());
         verifyScope(task);
         if (cancelRequested(task)) {
@@ -183,7 +195,11 @@ public class AgentTaskBackgroundRunner {
             return;
         }
         List<PriorEvidence> prior = persistence.listPriorEvidence(task.getTenantId(), task.getServiceId(), 5);
-        AutonomousDiagnosisReport result = diagnosisLoop.run(baseline, renewal, prior);
+        AutonomousDiagnosisReport result = diagnosisLoop.run(baseline, renewal, prior, handle);
+        if (handle.isCancelRequested()) {
+            persistence.finalizeCanceled(task);
+            return;
+        }
         persistence.completeDiagnosis(task, baseline, result);
     }
 

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class SupervisorRouter {
 
     private final SupervisorAgent supervisorAgent;
     private final RootCauseWorker rootCauseWorker;
+    private final RuleBasedWorkerSelector ruleSelector;
     private final ObjectMapper mapper;
     private final Executor taskExecutor;
     private final Map<String, OpsWorker> workersById = new LinkedHashMap<>();
@@ -41,15 +43,18 @@ public class SupervisorRouter {
      *
      * @param supervisorAgent 路由决策 AI Service
      * @param rootCauseWorker 根因综合 Worker
+     * @param ruleSelector 模型不可用时的规则选路器
      * @param workers 全部专职 Worker，由 Spring 自动收集
      * @param mapper JSON 映射器
      * @param taskExecutor 通用后台线程池
      */
     public SupervisorRouter(SupervisorAgent supervisorAgent, RootCauseWorker rootCauseWorker,
+                            RuleBasedWorkerSelector ruleSelector,
                             List<OpsWorker> workers, ObjectMapper mapper,
                             @Qualifier("taskExecutor") Executor taskExecutor) {
         this.supervisorAgent = supervisorAgent;
         this.rootCauseWorker = rootCauseWorker;
+        this.ruleSelector = ruleSelector;
         this.mapper = mapper;
         this.taskExecutor = taskExecutor;
         workers.forEach(worker -> workersById.put(worker.workerId(), worker));
@@ -69,6 +74,15 @@ public class SupervisorRouter {
 
         List<SupervisorOutcome.WorkerResult> workerResults = SupervisorDecision.PARALLEL.equals(strategy)
                 ? runParallel(context, selected) : runSerial(context, selected);
+
+        List<String> gaps = gapWorkers(coveredWorkers(workerResults));
+        if (!gaps.isEmpty() && withinSupplementBudget(context)) {
+            log.info("总控首轮取证存在缺口，定向补取证：{}", gaps);
+            List<SupervisorOutcome.WorkerResult> supplement = SupervisorDecision.PARALLEL.equals(strategy)
+                    ? runParallel(context, gaps) : runSerial(context, gaps);
+            workerResults = new ArrayList<>(workerResults);
+            workerResults.addAll(supplement);
+        }
 
         List<AgentEvidence> merged = reindex(workerResults);
         AgentOutcome conclusion = rootCauseWorker.execute(
@@ -105,18 +119,94 @@ public class SupervisorRouter {
         try {
             contextJson = mapper.writeValueAsString(contextPayload);
         } catch (Exception failure) {
-            return fallbackDecision(forensicWorkers);
+            return ruleOrFallback(context, forensicWorkers);
         }
         try {
             SupervisorDecision decision = supervisorAgent.decide(contextJson);
-            if (decision == null) {
-                return fallbackDecision(forensicWorkers);
+            if (isUsableDecision(decision, forensicWorkers)) {
+                return decision;
             }
-            return decision;
+            log.warn("总控模型决策为空或含非法标识，转入规则选路");
         } catch (Exception failure) {
-            log.warn("总控选路模型不可用，兜底全部取证 Worker：{}", failure.getClass().getSimpleName());
-            return fallbackDecision(forensicWorkers);
+            log.warn("总控选路模型不可用，转入规则选路：{}", failure.getClass().getSimpleName());
         }
+        return ruleOrFallback(context, forensicWorkers);
+    }
+
+    /**
+     * 模型不可用或决策非法时的二级降级：先规则选路，规则未命中再全量并行兜底。
+     *
+     * @param context 执行上下文
+     * @param forensicWorkers 可用取证 Worker 标识
+     * @return 规则决策或全量兜底决策
+     */
+    private SupervisorDecision ruleOrFallback(AgentContext context, List<String> forensicWorkers) {
+        List<String> ruleSelected = ruleSelector.select(context.fact("baseline"), forensicWorkers);
+        if (!ruleSelected.isEmpty()) {
+            return new SupervisorDecision(ruleSelected, SupervisorDecision.PARALLEL,
+                    "模型不可用，按指标与异常关键词规则选路", false);
+        }
+        return fallbackDecision(forensicWorkers);
+    }
+
+    /**
+     * 校验模型决策可用：选中集合非空且至少含一个已注册 Worker。
+     *
+     * @param decision 模型决策
+     * @param registered 已注册 Worker 标识
+     * @return 可用为 true
+     */
+    private boolean isUsableDecision(SupervisorDecision decision, List<String> registered) {
+        if (decision == null || decision.selectedWorkers() == null) {
+            return false;
+        }
+        return decision.selectedWorkers().stream().anyMatch(registered::contains);
+    }
+
+    /**
+     * 返回尚未产出可用证据的取证 Worker 标识，供第二轮定向补取证。
+     *
+     * @param coveredWorkerIds 首轮已产出可用（AVAILABLE）证据的 Worker 标识
+     * @return 待补取证 Worker 标识列表
+     */
+    public List<String> gapWorkers(Set<String> coveredWorkerIds) {
+        Set<String> covered = coveredWorkerIds == null ? Set.of() : coveredWorkerIds;
+        return forensicWorkerIds().stream().filter(id -> !covered.contains(id)).toList();
+    }
+
+    /**
+     * 汇总首轮已产出可用证据的 Worker 标识；Worker 成功返回但证据缺失时按 Worker 标识计入覆盖。
+     *
+     * @param workerResults 首轮各 Worker 结果
+     * @return 已覆盖 Worker 标识集合
+     */
+    private Set<String> coveredWorkers(List<SupervisorOutcome.WorkerResult> workerResults) {
+        Set<String> covered = new HashSet<>();
+        for (SupervisorOutcome.WorkerResult result : workerResults) {
+            AgentOutcome outcome = result.outcome();
+            if (outcome == null) {
+                continue;
+            }
+            boolean hasEvidence = outcome.evidence() != null && outcome.evidence().stream()
+                    .anyMatch(e -> !e.unavailable());
+            if (hasEvidence) {
+                covered.add(result.workerId());
+            }
+        }
+        return covered;
+    }
+
+    /**
+     * 预算闸门：剩余预算需覆盖补取证一轮与后续综合预留；预算缺失时保守允许补一轮。
+     *
+     * @param context 执行上下文
+     * @return 允许补取证为 true
+     */
+    private boolean withinSupplementBudget(AgentContext context) {
+        if (context.budget() == null) {
+            return true;
+        }
+        return context.budget().usedMs() < context.budget().totalMs();
     }
 
     /**
@@ -210,7 +300,7 @@ public class SupervisorRouter {
      */
     private SupervisorDecision fallbackDecision(List<String> forensicWorkers) {
         return new SupervisorDecision(List.copyOf(forensicWorkers), SupervisorDecision.PARALLEL,
-                "模型不可用，兜底并行全部取证能力域", false);
+                "模型与规则选路均未命中，兜底并行全部取证能力域", false);
     }
 
     /**

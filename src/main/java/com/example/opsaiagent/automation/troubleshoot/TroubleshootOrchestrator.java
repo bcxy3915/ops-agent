@@ -5,6 +5,7 @@ import com.example.opsaiagent.agent.core.ObservationStatus;
 import com.example.opsaiagent.agent.supervisor.SupervisorRouter;
 import com.example.opsaiagent.automation.service.PriorEvidence;
 import com.example.opsaiagent.inspection.dto.InspectionReport;
+import com.example.opsaiagent.runtime.core.CancellationHandle;
 import com.example.opsaiagent.runtime.core.TaskLeaseRenewal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 
 /** 排障编排器：总控选路 → 并行只读取证 → 根因综合，全程无写动作，结论必须引用真实证据。
  *  综合结论由根因 Worker 依据汇聚证据单次归纳，不在本链路内做观察—假设—验证的 ReAct 循环；
@@ -77,7 +79,7 @@ public class TroubleshootOrchestrator {
      * @return 根因报告与全部证据
      */
     public TroubleshootReport run(InspectionReport baseline) {
-        return run(baseline, null, List.of());
+        return run(baseline, null, List.of(), CancellationHandle.NONE);
     }
 
     /**
@@ -88,7 +90,7 @@ public class TroubleshootOrchestrator {
      * @return 根因报告与全部证据
      */
     public TroubleshootReport run(InspectionReport baseline, TaskLeaseRenewal renewal) {
-        return run(baseline, renewal, List.of());
+        return run(baseline, renewal, List.of(), CancellationHandle.NONE);
     }
 
     /**
@@ -101,6 +103,21 @@ public class TroubleshootOrchestrator {
      */
     public TroubleshootReport run(InspectionReport baseline, TaskLeaseRenewal renewal,
                                   List<PriorEvidence> priorEvidence) {
+        return run(baseline, renewal, priorEvidence, CancellationHandle.NONE);
+    }
+
+    /**
+     * 执行完整排障：基线巡检 → 并行专家取证 → 根因综合 → 校验采纳；编排间隙复查取消信号。
+     *
+     * @param baseline 当前实际巡检报告
+     * @param renewal 租约续期回调，可为空表示不续期
+     * @param priorEvidence 同服务近序任务结论证据
+     * @param handle 取消句柄，为空实现表示不接收取消信号
+     * @return 根因报告与全部证据
+     */
+    public TroubleshootReport run(InspectionReport baseline, TaskLeaseRenewal renewal,
+                                  List<PriorEvidence> priorEvidence, CancellationHandle handle) {
+        CancellationHandle cancellation = handle == null ? CancellationHandle.NONE : handle;
         long deadline = clock.getAsLong() + Math.clamp(timeoutSeconds, 10, 600) * 1_000_000_000L;
         List<TroubleshootReport.Evidence> evidence = new ArrayList<>();
         evidence.add(new TroubleshootReport.Evidence("e0", "INSPECTION_REPORT", "ORCHESTRATOR",
@@ -114,18 +131,25 @@ public class TroubleshootOrchestrator {
         if (renewal != null && !renewal.renew()) {
             return needsManual("LEASE_LOST", List.of(), evidence);
         }
+        if (cancellation.isCancelRequested()) {
+            return needsManual("CANCELED", List.of(), evidence);
+        }
         List<TroubleshootReport.Step> steps = new ArrayList<>();
         Set<String> selectedAgents = selectForensicWorkers(baseline);
         List<EvidenceCollector.Collected> collected = collector.collectAll(baseline, deadline - clock.getAsLong(),
-                selectedAgents);
+                selectedAgents, cancellation);
         int number = 2;
         for (var item : collected) {
             evidence.add(item.evidence());
             steps.add(new TroubleshootReport.Step(number++, item.agent(), item.action(), item.argument(),
                     item.evidence().id(), item.failed() ? "FAILED" : "SUCCEEDED"));
         }
+        supplementGaps(baseline, evidence, steps, cancellation, deadline, number);
         if (clock.getAsLong() >= deadline) {
             return needsManual("TIME_BUDGET_EXHAUSTED", steps, evidence);
+        }
+        if (cancellation.isCancelRequested()) {
+            return needsManual("CANCELED", steps, evidence);
         }
         if (renewal != null && !renewal.renew()) {
             return needsManual("LEASE_LOST", steps, evidence);
@@ -160,6 +184,45 @@ public class TroubleshootOrchestrator {
                 decision.rootCause(), decision.confidence(), refs, decision.recommendation(),
                 decision.recommendationSummary(), decision.limitations(), List.copyOf(steps), List.copyOf(evidence));
     }
+
+    /**
+     * 首轮取证后评估缺口，预算与取消状态允许时定向补取证一轮：只补未产出可用证据的能力域，
+     * 已覆盖能力域不重复采集。补证轮次与综合阶段预留最小时间预算，超时即不再补。
+     *
+     * @param baseline 当前巡检报告
+     * @param evidence 累计证据列表，补证结果并入此列表
+     * @param steps 累计步骤列表，补证步骤并入此列表
+     * @param selectedAgents 首轮选中能力域，可为空表示全量
+     * @param cancellation 取消句柄
+     * @param deadline 编排截止时刻（单调纳秒）
+     * @param startNumber 补证步骤起始编号
+     */
+    private void supplementGaps(InspectionReport baseline, List<TroubleshootReport.Evidence> evidence,
+                                List<TroubleshootReport.Step> steps,
+                                CancellationHandle cancellation, long deadline, int startNumber) {
+        Set<String> covered = evidence.stream()
+                .filter(item -> !ObservationStatus.UNAVAILABLE.name().equals(item.status()))
+                .map(TroubleshootReport.Evidence::agent)
+                .collect(Collectors.toSet());
+        List<String> gaps = collector.agentNames().stream()
+                .filter(agent -> !covered.contains(agent))
+                .toList();
+        long remainingNs = deadline - clock.getAsLong();
+        if (cancellation.isCancelRequested() || gaps.isEmpty() || remainingNs < SUPPLEMENT_RESERVE_NS) {
+            return;
+        }
+        List<EvidenceCollector.Collected> supplement = collector.collectAll(baseline, remainingNs,
+                Set.copyOf(gaps), cancellation);
+        int number = startNumber;
+        for (var item : supplement) {
+            evidence.add(item.evidence());
+            steps.add(new TroubleshootReport.Step(number++, item.agent(), item.action(), item.argument(),
+                    item.evidence().id(), item.failed() ? "FAILED" : "SUCCEEDED"));
+        }
+    }
+
+    /** 补取证一轮加综合阶段的预留预算（纳秒）。 */
+    private static final long SUPPLEMENT_RESERVE_NS = 60_000_000_000L;
 
     /**
      * 由总控按基线事实选相关能力域；总控不可用或选路异常时返回空集合，降级全量取证。

@@ -9,6 +9,8 @@ import com.example.opsaiagent.alert.mapper.AlertRuleMapper;
 import com.example.opsaiagent.diagnosis.entity.DiagnosisRecordEntity;
 import com.example.opsaiagent.diagnosis.service.DiagnosisService;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
+import com.example.opsaiagent.alert.config.AlertAutoTriggerProperties;
 import com.example.opsaiagent.maintenance.service.MaintenanceWindowService;
 import com.example.opsaiagent.metrics.dto.MetricPoint;
 import com.example.opsaiagent.metrics.store.MetricSampleStore;
@@ -55,6 +57,8 @@ public class AlertEvaluator {
     private final FailureSnapshotService snapshotService;
     private final DiagnosisService diagnosisService;
     private final AutonomousDiagnosisService diagnosisTrigger;
+    private final TroubleshootService troubleshootTrigger;
+    private final AlertAutoTriggerProperties autoTrigger;
     private final MaintenanceWindowService maintenanceWindowService;
 
     /** ruleId -> 连续命中起始时间戳（ms） */
@@ -211,6 +215,8 @@ public class AlertEvaluator {
             log.warn("受控诊断任务创建失败 eventId={}: {}", event.getId(), e.getMessage());
         }
 
+        maybeTriggerTroubleshoot(event);
+
         DiagnosisRecordEntity diagnosis = null;
         if (snapshot != null) {
             try {
@@ -224,6 +230,30 @@ public class AlertEvaluator {
             notificationCenter.sendOnEvent(event, diagnosis);
         } catch (Exception e) {
             log.warn("告警通知发送失败 eventId={}: {}", event.getId(), e.getMessage());
+        }
+    }
+
+    /**
+     * 按开关与升级级别门槛决定是否自动拉起排障。诊断链路优先触发；排障为重取证链路，
+     * 仅开关开启、事件升级级别达到门槛且不在维护窗口内时建档，同服务在途任务由排障入口去重。
+     *
+     * @param event 已触发的告警事件
+     */
+    private void maybeTriggerTroubleshoot(AlertEventEntity event) {
+        if (!autoTrigger.isEnabled()) {
+            return;
+        }
+        int level = event.getEscalationLevel() == null ? 0 : event.getEscalationLevel();
+        if (level < autoTrigger.getMinEscalationLevel()) {
+            return;
+        }
+        if (maintenanceWindowService.isServiceInWindow(event.getTenantId(), event.getService(), LocalDateTime.now())) {
+            return;
+        }
+        try {
+            troubleshootTrigger.triggerForAlert(event.getTenantId(), event.getService(), String.valueOf(event.getId()));
+        } catch (Exception e) {
+            log.warn("受控排障任务创建失败 eventId={}: {}", event.getId(), e.getMessage());
         }
     }
 

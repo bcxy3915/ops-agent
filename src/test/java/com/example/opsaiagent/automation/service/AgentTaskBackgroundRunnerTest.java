@@ -121,12 +121,33 @@ class AgentTaskBackgroundRunnerTest {
         when(inspection.inspect("svc")).thenReturn(report);
         AutonomousDiagnosisReport diagnosis = new AutonomousDiagnosisReport(
                 "COMPLETED", "AGENT_FINISHED", "结论", "", List.of("e0"), List.of(), List.of());
-        when(loop.run(any(), any(), any())).thenReturn(diagnosis);
+        when(loop.run(any(), any(), any(), any())).thenReturn(diagnosis);
 
         runner.submit(task);
 
         verify(persistence).renewLease(task);
-        verify(loop).run(any(), any(), any());
+        verify(loop).run(any(), any(), any(), any());
         verify(persistence).completeDiagnosis(task, report, diagnosis);
+    }
+
+    @Test
+    void cancelsAfterOrchestrationWithoutSavingReport() throws Exception {
+        task.setTaskType("DIAGNOSIS");
+        InspectionReport report = new InspectionReport("svc", "mall", 1, 2, "ABNORMAL", List.of(), List.of());
+        when(inspection.inspect("svc")).thenReturn(report);
+        AgentTaskEntity canceled = new AgentTaskEntity();
+        canceled.setId("task");
+        canceled.setTenantId("tenant-a");
+        canceled.setExecutionToken("token");
+        canceled.setCancelRequested(true);
+        when(persistence.reload("task", "tenant-a")).thenReturn(task, task, canceled);
+        AutonomousDiagnosisReport diagnosis = new AutonomousDiagnosisReport(
+                "COMPLETED", "AGENT_FINISHED", "结论", "", List.of("e0"), List.of(), List.of());
+        when(loop.run(any(), any(), any(), any())).thenReturn(diagnosis);
+
+        runner.submit(task);
+
+        verify(persistence).finalizeCanceled(task);
+        verify(persistence, never()).completeDiagnosis(any(), any(), any());
     }
 }

@@ -9,6 +9,8 @@ import com.example.opsaiagent.alert.mapper.AlertRuleMapper;
 import com.example.opsaiagent.diagnosis.entity.DiagnosisRecordEntity;
 import com.example.opsaiagent.diagnosis.service.DiagnosisService;
 import com.example.opsaiagent.automation.diagnosis.AutonomousDiagnosisService;
+import com.example.opsaiagent.automation.troubleshoot.TroubleshootService;
+import com.example.opsaiagent.alert.config.AlertAutoTriggerProperties;
 import com.example.opsaiagent.maintenance.service.MaintenanceWindowService;
 import com.example.opsaiagent.metrics.dto.MetricPoint;
 import com.example.opsaiagent.metrics.store.MetricSampleStore;
@@ -24,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,6 +74,12 @@ class AlertEvaluatorTest {
     private AutonomousDiagnosisService diagnosisTrigger;
 
     @Mock
+    private TroubleshootService troubleshootTrigger;
+
+    @Mock
+    private AlertAutoTriggerProperties autoTrigger;
+
+    @Mock
     private MaintenanceWindowService maintenanceWindowService;
 
     @InjectMocks
@@ -85,6 +94,9 @@ class AlertEvaluatorTest {
         // 默认无到期维护窗口、服务不在维护窗口内（evaluate() 开头与命中分支会查询）
         lenient().when(maintenanceWindowService.expireDueWindows(any())).thenReturn(List.of());
         lenient().when(maintenanceWindowService.isServiceInWindow(anyString(), any())).thenReturn(false);
+        // 默认关闭自动排障；门槛级别默认 1
+        lenient().when(autoTrigger.isEnabled()).thenReturn(false);
+        lenient().when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
     }
 
     private AlertRuleEntity rule(Long id, String mode, String operator, double threshold, int durationSec) {
@@ -467,5 +479,57 @@ class AlertEvaluatorTest {
         evaluator.evaluate();
         // 异常被吞掉，未产生事件
         verify(eventMapper, never()).insert(any(AlertEventEntity.class));
+    }
+
+    @Test
+    @DisplayName("自动排障：开关开启且升级级别达标时拉起排障")
+    void autoTroubleshootTriggersWhenLevelMeetsThreshold() throws Exception {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(1);
+        AlertEventEntity event = new AlertEventEntity();
+        event.setId(7L);
+        event.setTenantId("t-x");
+        event.setService("svc-a");
+        event.setEscalationLevel(1);
+
+        invokeAfterFiring(event);
+
+        verify(troubleshootTrigger).triggerForAlert("t-x", "svc-a", "7");
+    }
+
+    @Test
+    @DisplayName("自动排障：级别低于门槛时不拉起")
+    void autoTroubleshootSkippedWhenLevelBelowThreshold() throws Exception {
+        when(autoTrigger.isEnabled()).thenReturn(true);
+        when(autoTrigger.getMinEscalationLevel()).thenReturn(2);
+        AlertEventEntity event = new AlertEventEntity();
+        event.setId(8L);
+        event.setTenantId("t-x");
+        event.setService("svc-a");
+        event.setEscalationLevel(1);
+
+        invokeAfterFiring(event);
+
+        verify(troubleshootTrigger, never()).triggerForAlert(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("自动排障：开关关闭时不拉起")
+    void autoTroubleshootDisabledByDefault() throws Exception {
+        AlertEventEntity event = new AlertEventEntity();
+        event.setId(9L);
+        event.setTenantId("t-x");
+        event.setService("svc-a");
+        event.setEscalationLevel(3);
+
+        invokeAfterFiring(event);
+
+        verify(troubleshootTrigger, never()).triggerForAlert(any(), any(), any());
+    }
+
+    private void invokeAfterFiring(AlertEventEntity event) throws Exception {
+        Method method = AlertEvaluator.class.getDeclaredMethod("afterFiring", AlertEventEntity.class);
+        method.setAccessible(true);
+        method.invoke(evaluator, event);
     }
 }
